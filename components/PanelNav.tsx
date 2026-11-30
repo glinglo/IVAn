@@ -31,7 +31,10 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
   }, [path]);
 
   return (
-    <header className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 flex h-14 items-center justify-between border-b border-gray-200 bg-white px-4">
+    <header
+      className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex min-h-14 items-center justify-between border-b border-separator bg-white px-4"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+    >
       <span style={{ fontWeight: 600, fontSize: 18 }}>IVAn</span>
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <a
@@ -39,16 +42,8 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Abrir el bot"
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 8,
-            background: "#F5EFFF",
-            color: "#5D4E7F",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+          className="flex items-center justify-center rounded-lg bg-nav-active text-nav-item-active"
+          style={{ width: 44, height: 44 }}
         >
           <Send size={20} />
         </a>
@@ -56,40 +51,20 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
           type="button"
           aria-label={trimestreAviso ? "Abrir el menú (hay un aviso en Impuestos)" : "Abrir el menú"}
           onClick={() => setAbierto(true)}
-          style={{
-            position: "relative",
-            width: 44,
-            height: 44,
-            border: 0,
-            borderRadius: 8,
-            background: "transparent",
-            color: "#1E293B",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 0,
-          }}
+          className="relative flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-secondary"
+          style={{ width: 44, height: 44 }}
         >
           <MenuIcon size={22} />
           {trimestreAviso && (
             <span
               aria-hidden="true"
-              style={{
-                position: "absolute",
-                top: 9,
-                right: 9,
-                width: 8,
-                height: 8,
-                borderRadius: 999,
-                background: "#EAB308",
-                boxShadow: "0 0 0 2px #FFFFFF",
-              }}
+              className="absolute top-[9px] right-[9px] h-2 w-2 rounded-full bg-yellow-500 ring-2 ring-white"
             />
           )}
         </button>
       </div>
 
-      <Sheet open={abierto} title="IVAn" onClose={() => setAbierto(false)} side="right" closeLabel="Cerrar el menú">
+      <Sheet open={abierto} title="IVAn" onClose={() => setAbierto(false)} side="right" size="sm" closeLabel="Cerrar el menú">
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: "100%" }}>
           <Button variant="primary" href={BOT_URL} target="_blank" startIcon={<Send size={18} />}>
             Abrir el bot
@@ -101,60 +76,29 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
                 key={i.href}
                 href={i.href}
                 aria-current={i.activo ? "page" : undefined}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  minHeight: 44,
-                  padding: "0 12px",
-                  borderRadius: 8,
-                  background: i.activo ? "#F5EFFF" : "transparent",
-                  color: i.activo ? "#5D4E7F" : "#1E293B",
-                  fontWeight: 500,
-                }}
+                className={`flex items-center gap-3 rounded-lg px-3 font-medium ${
+                  i.activo ? "bg-nav-active text-nav-item-active" : "text-secondary"
+                }`}
+                style={{ minHeight: 44 }}
               >
-                <i.icon size={20} color={i.activo ? "#5D4E7F" : "#94A3B8"} />
+                <i.icon size={20} className={i.activo ? "text-nav-item-active" : "text-tertiary"} />
                 <span style={{ flex: 1 }}>{i.label}</span>
                 {i.label === "Impuestos" && trimestreAviso && <Badge type="onhold">{trimestreAviso}T</Badge>}
               </a>
             ))}
           </nav>
 
-          <div style={{ height: 1, background: "#E2E8F0" }} />
+          <div className="h-px bg-separator" />
 
-          <a
-            href={`/api/exportar?anio=${anio}`}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 44,
-              padding: "0 12px",
-              borderRadius: 8,
-              color: "#1E293B",
-              fontWeight: 500,
-            }}
-          >
-            <Download size={20} color="#94A3B8" />
+          <a href={`/api/exportar?anio=${anio}`} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
+            <Download size={20} className="text-tertiary" />
             Excel {anio}
           </a>
 
-          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 2, borderTop: "1px solid #E2E8F0", paddingTop: 12 }}>
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-separator pt-3">
             {nombre && (
-              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 12px 12px" }}>
-                <span
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 999,
-                    background: "#F5EFFF",
-                    color: "#5D4E7F",
-                    fontSize: 14,
-                    fontWeight: 600,
-                    textAlign: "center",
-                    lineHeight: "36px",
-                  }}
-                >
+              <div className="flex items-center gap-3 px-3 py-2 pb-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-nav-active text-sm font-semibold text-nav-item-active">
                   {nombre.charAt(0).toUpperCase()}
                 </span>
                 <span style={{ fontWeight: 600 }}>{nombre}</span>
@@ -162,11 +106,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
             )}
             {menuCuenta.map((item) =>
               item.href ? (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 44, padding: "0 12px", borderRadius: 8, color: "#1E293B", fontWeight: 500 }}
-                >
+                <a key={item.label} href={item.href} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
                   {item.icon}
                   {item.label}
                 </a>
@@ -175,19 +115,10 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
                   key={item.label}
                   type="button"
                   onClick={item.onSelect}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    minHeight: 44,
-                    padding: "0 12px",
-                    border: 0,
-                    borderRadius: 8,
-                    background: "transparent",
-                    color: item.variant === "danger" ? "#B91C1C" : "#1E293B",
-                    fontWeight: 500,
-                    textAlign: "left",
-                  }}
+                  className={`flex items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-left font-medium ${
+                    item.variant === "danger" ? "text-error" : "text-secondary"
+                  }`}
+                  style={{ minHeight: 44 }}
                 >
                   {item.icon}
                   {item.label}

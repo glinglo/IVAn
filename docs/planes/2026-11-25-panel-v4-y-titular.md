@@ -528,3 +528,18 @@ Maquetas: `ImpuestosEscritorio4.html` e `ImpuestosMovil4.html`.
 - Comprobado: `npm test` (165 tests, los mismos que antes de la fase), `npm run typecheck` y `npm run build`, todo en verde. `next start` + `curl` a `/`, `/ventas`, `/gastos`, `/impuestos` y `/ajustes` dan `307` a `/acceso` (sin cookie de sesión; es el comportamiento normal de `exigirSesion`, no una regresión de esta fase). No se ha podido hacer la comprobación visual a 390 px y 1440 px (sin navegador en este entorno): queda para la vista previa de Vercel.
 - `Periodo` y `AccionesCabecera` no se han borrado: el plan los deja para la G.3, cuando llegue el selector único.
 - PR abierto contra `wip/v0`, sin fusionar.
+
+**G.2.1 · Retoques tras la revisión de Jose (30/11/2026, misma rama `plan/panel-v4-g2`):**
+
+- Fusionado `wip/v0` en la rama (sin conflictos): trae el PR #31 (suministros de casa y el periodo del IVA).
+- **Vela a 0.10.0** (`@glinglo/vela-ds` en `package.json` y `package-lock.json`): ya estaba publicada, así que se hace el punto 2 completo, no solo apuntado.
+- `components/PanelNav.tsx` (`CabeceraMovil`):
+  1. **Aire bajo la cabecera:** `mb-6` en el `<header>` (24 px), además del `-mt-4` que ya cancelaba el `pt-4` del `main` para que la cabecera quedara a ras arriba.
+  2. **`Sheet … side="right" size="sm"`** (360 px, como mucho el 85 % del ancho, con la animación de entrada y salida que da Vela 0.10.0 por su cuenta).
+  3. **Colores por tokens:** `#F5EFFF`/`#5D4E7F` → `bg-nav-active`/`text-nav-item-active` (botón del bot, fila activa del menú, inicial del avatar); `#1E293B` → `text-secondary` (menú, hamburguesa, filas inactivas); `#94A3B8` → `text-tertiary` (iconos inactivos; el hex exacto no tiene un token propio en claro — ver abajo); `#E2E8F0` → `border-separator`/`bg-separator`; `#EAB308` → `bg-yellow-500` (coincide con el hex exacto del tema); `#B91C1C` en «Cerrar sesión» → `text-error` (el mismo que usa el `Menu` de Vela para `variant: "danger"`; el hex exacto es rojo-500, no rojo-700, pero es el token semántico correcto, no uno inventado).
+  5. **Zona segura de iOS:** `paddingTop: "env(safe-area-inset-top)"` en el `<header>`, con `min-h-14` en vez de `h-14` fijo para que el alto crezca con el inset en vez de recortar el contenido.
+- `components/AvisosInicio.tsx`: el `<>` de fuera pasa a `<div className="flex flex-col gap-3">`, así que la tarjeta de aviso y la franja «Por hacer» quedan separadas 12 px en vez de pegadas (son dos hijos de un único hueco del `grid` de Inicio, que no les daba gap).
+- **Punto 3, duda apuntada:** no hay en el tema un token de texto que caiga exactamente en gris-400 (`#94A3B8`) para un icono «inactivo pero no deshabilitado»; los iconos inactivos de los demás componentes de Vela (`Input`, `Dropdown`…) usan `text-tertiary` (gris-500, `#64748B`) para ese mismo papel, así que se ha seguido ese criterio en vez de inventar un token. Visualmente es un gris algo más oscuro que el de la maqueta.
+- No se ha tocado `app/(panel)/layout.tsx`: el `-mx-4 -mt-4` y el `pt-4` del `main` seguían encajando con el nuevo `mb-6`, sin que hiciera falta mover nada de la cabecera fuera de `CabeceraMovil`.
+- Comprobado en el Mac de Jose: `npm test` (169 tests, los de la fusión de `wip/v0`), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`): **64 conversaciones, 0 mal**. No se ha podido comprobar a 390 px en un navegador real en este entorno (la animación del `Sheet`, el 85 % de ancho máximo y si «reducir movimiento» la quita): queda para la vista previa de Vercel, como en la G.2.
+- PR #30 actualizado (mismo PR, nuevo commit), contra `wip/v0`, sin fusionar.

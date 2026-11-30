@@ -30,7 +30,7 @@ export function AvisosInicio({ destacado, resto, ocultoHoy, hoy }: { destacado: 
   const { tarjeta, franja } = avisosVisibles({ destacado, resto, oculto });
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       {tarjeta && (
         <NoticeCard
           variant={tarjeta.nivel === "urgente" ? "urgent" : tarjeta.clave === "facturar" || tarjeta.clave === "gastos" ? "pending" : "brand"}
@@ -79,6 +79,6 @@ export function AvisosInicio({ destacado, resto, ocultoHoy, hoy }: { destacado: 
       ) : (
         !tarjeta && <NoticeStrip title="Todo al día" />
       )}
-    </>
+    </div>
   );
 }
