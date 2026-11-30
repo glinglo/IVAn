@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Badge, Card, Meter, PageHeader, StackedBar, Tooltip } from "@glinglo/vela-ds";
+import { Badge, Card, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { Landmark, Receipt, Target, TrendingDown, Users } from "lucide-react";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, contextoPasos, dependencia, siguientesPasos } from "@/lib/libro";
 import { bolsillo, bolsilloMes, mesesCerrados, reparto100, saludNegocio, type IndicadorNegocio } from "@/lib/negocio";
@@ -9,6 +9,7 @@ import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { AvisosInicio } from "@/components/AvisosInicio";
 import { PorHacerEscritorio } from "@/components/PorHacerEscritorio";
 import { GraficoTeQueda } from "@/components/GraficoTeQueda";
+import { RepartoCien } from "@/components/RepartoCien";
 
 const BOT_URL = "https://t.me/Ivanelgestorbot";
 
@@ -170,10 +171,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
 
             <div className="flex flex-col gap-3">
               <h3 className="text-eyebrow text-tertiary">De cada 100 € que facturas</h3>
-              <StackedBar
-                aria-label={`De cada 100 €: ${reparto.paraTi} para ti, ${reparto.autonomo} de autónomo, ${reparto.irpf} de IRPF y ${reparto.gastos} de gastos`}
-                legend
-                format={(v) => eurosSinCentimos(v)}
+              <RepartoCien
+                ariaLabel={`De cada 100 €: ${reparto.paraTi} para ti, ${reparto.autonomo} de autónomo, ${reparto.irpf} de IRPF y ${reparto.gastos} de gastos`}
                 parts={[
                   { value: reparto.paraTi, color: "var(--color-chart-primary)", label: "Para ti" },
                   { value: reparto.autonomo, color: "var(--color-gray-500)", label: "Autónomo" },
