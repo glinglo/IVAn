@@ -1,6 +1,6 @@
 # Suministros de casa (luz, agua, gas, teléfono, internet) y gastos que llegan tarde
 
-**Estado:** Aprobado · **Fecha:** 30/11/2026 · **Prioridad:** antes del cierre del 4T (enero de 2027)
+**Estado:** Hecho · **Fecha:** 30/11/2026 · **Prioridad:** antes del cierre del 4T (enero de 2027)
 
 ## Por qué
 
@@ -111,3 +111,37 @@ Comprobar el nombre real de las dos restricciones en 004 y 006 antes de escribir
 - **El 303 del 4T y el plan del cierre (B3):** con `periodo_iva`, el cálculo de 1T-3T vuelve a parecerse a lo presentado, lo que facilita B3. No toca el saldo de IVA a compensar.
 
 ## Notas de ejecución (las rellena Claude Code)
+
+**30/11/2026, rama `plan/suministros-casa`, desde `wip/v0`:**
+
+- **Migración:** `supabase/migrations/011_suministros_casa.sql` (011 estaba libre en `wip/v0`: la 010 es la última, de la fase G.1 de titulares). Tal cual el plan, sin cambios; los nombres de las restricciones `gastos_uso_check` y `gastos_categoria_check` de las migraciones 004 y 006 coincidían.
+- **`lib/categorias.ts`:** categoría `suministros` añadida a `CATEGORIAS_GASTO`, `ETIQUETA_CATEGORIA` («Suministros») y `COLOR_CATEGORIA` (`--color-blue-700`, para no repetir el azul de «Hosting y dominios»).
+- **`lib/claude.ts`:** la descripción de `categoria_gasto` en el esquema explica cuándo usar «suministros» (ya cubría el enum entero vía `CATEGORIAS_GASTO`, así que no hacía falta tocar el esquema de zod).
+- **`lib/calculo.ts`:**
+  - `GastoCalc.uso` admite `"vivienda"`; campos nuevos `periodo_iva` y `baseIrpf` (este último lo pone `gastosAjustados`, no viene de la base de datos).
+  - `DatosCalc.afectacionVivienda: number` (0 si no hay % en ajustes).
+  - Función nueva `gastosAjustados(d, hasta)`: aplica `limitesRestauracion` y, a los gastos `uso === "vivienda"`, el ajuste de IVA (base/iva/desglose × afectación) y de IRPF (`baseIrpf` = base × 0,30 × afectación). Con afectación 0, el gasto no cuenta en ninguna de las dos vistas.
+  - `pyg` usa `gastosAjustados` y suma `g.baseIrpf ?? g.base`. `modelo303` y `modelo390` usan `gastosAjustados` y filtran por `g.periodo_iva ?? g.fecha`. El 130 y `modelo349` siguen con `g.fecha` (no estaba en el alcance del plan).
+- **`lib/db.ts`:** `Ajustes.afectacion_vivienda_pct: number | null`; `Gasto.uso` admite `"vivienda"` y campo nuevo `Gasto.periodo_iva: string | null`.
+- **`lib/libro.ts`:** `GastoLista.periodo_iva`; el `select` de gastos pide `periodo_iva`, con el mismo patrón de reintento sin la columna que ya usaban los bienes de inversión (si la migración 011 no está aplicada, no rompe el panel). `DatosCalc.afectacionVivienda` sale de `ajustes.afectacion_vivienda_pct` (`getAjustes()` hace `select *`, así que no necesita el reintento: si falta la columna, simplemente no viene y queda `undefined` → 0).
+- **`lib/gastos.ts`:**
+  - `construirFila`/`aFila` aceptan `afectacionVivienda` y ponen `uso = "vivienda"` si `categoria_gasto === "suministros"` y hay % en ajustes.
+  - `periodoIvaDeGasto` (pura) y `calcularPeriodoIva` (con base de datos): si el trimestre de la fecha ya tiene su 303 presentado (con fecha, no solo calculado), mueve el IVA al primer trimestre del año sin presentar; si no queda ninguno, `avisoRectificar`.
+  - `fijarPeriodoIva(id, fecha)`: al confirmar, guarda `periodo_iva` si corresponde.
+  - `quitarUsoVivienda(id)`: para el botón «No es de casa».
+- **`lib/bot.ts`:**
+  - `textoGasto`: línea 🏠 con los dos porcentajes (si `uso === "vivienda"`) o el aviso de que falta el % en ajustes (si la categoría es «suministros» pero no hay afectación declarada); línea 📅 con el periodo de IVA si procede, o el aviso de que habría que rectificar si ya no queda trimestre libre. Estas comprobaciones corren para cualquier gasto con fecha, no solo los de casa (el punto 4 del alcance es general).
+  - Botón «🏠 No es de casa (100 %)» (`g:uso:no_vivienda:…`) además de Guardar/Descartar cuando `uso === "vivienda"`.
+  - Al pulsar ✅ Guardar se llama a `fijarPeriodoIva`.
+  - `/ajustes vivienda: 20,15` (o «ninguno») y la línea «Vivienda: …» en el resumen de `/ajustes`.
+  - **Cuidado con el redondeo:** `0,3 × 20,15` en coma flotante da `6,0449999...`, que `round2` redondea a 6,04 en vez de 6,05. El IRPF mostrado en el borrador se calcula en céntimos de punto (`Math.round(Math.round(afectacion * 100) * 0,3) / 100`) para evitarlo. El cálculo de euros (`baseIrpf`, en `gastosAjustados`) no tiene este problema porque no cae justo en el borde de un redondeo a mitad de céntimo.
+- **Panel:**
+  - Gastos: la fila de un gasto `uso === "vivienda"` añade «· Casa 20,15 %» a la descripción.
+  - `/detalle/como-se-calcula`: línea nueva bajo «Gastos con factura» con lo pagado, el gasto en el IRPF y el IVA deducible de los suministros de casa del periodo (solo si hay alguno). No se ha tocado la cascada de abajo ni el párrafo de por qué no coinciden: esta página sigue siendo la del rediseño F, anterior al Inicio v4 de la G.3, y el plan no pedía más.
+- **Excel** (`lib/exportar.ts`): columnas «Uso» (Manutención / Cliente / Casa X %) y «Periodo IVA» (solo si no coincide con la fecha) en la hoja Gastos.
+- **Tests:** `tests/suministros.test.ts` (4 tests: afectación 20,15 % en IRPF e IVA, afectación 0, `periodo_iva` movido de trimestre, y un gasto sin `uso` ni `periodo_iva` igual que antes). Ajustados los fixtures de `DatosCalc`/`Ajustes` en `tests/calculo.test.ts`, `tests/inicio.test.ts`, `tests/iva-gastos.test.ts`, `tests/libro.test.ts` y `tests/modelo390.test.ts` para los dos campos nuevos (`afectacionVivienda` y `afectacion_vivienda_pct`); los tests que ya existían no han cambiado sus expectativas.
+- **Integración** (`scripts/integracion/conversaciones.ts`): 5 casos nuevos después de «/ajustes enseña los datos…»: `/ajustes vivienda: 20,15`; una factura de luz que el borrador detecta como suministro de casa (con el botón «No es de casa»); confirmarla con `uso = vivienda`; el botón quitando el uso; y un gasto de marzo cuyo IVA se mueve al 4T porque el 1T, 2T y 3T de 2026 ya están presentados (el 3T lo deja presentado un caso anterior del guion; el 1T y el 2T los marca este caso, con `update`, no `insert`: el seed de `datos_2026.sql` ya trae esas filas sin fecha, como pendientes, y el `insert` directo chocaba con la clave única `(modelo, anio, trimestre)`).
+- **Comprobado en el Mac de Jose:** `npm test` (169 tests), `npm run typecheck` y `npm run build`, todo en verde. `scripts/integracion/reset-db.sh` + `arrancar.sh` + `npx tsx scripts/integracion/conversaciones.ts`: **61 conversaciones, 0 mal** (las 56 de antes más las 5 nuevas).
+- **`docs/PUESTA_EN_MARCHA.md`:** añadida la migración 011 al paso 2 (junto a las 006-010, que ya estaban listadas desde la fase G.1).
+- **No tocado:** `lib/copia.ts` (copia por `select *`, así que las columnas nuevas viajan solas) y `scripts/integracion/grants.sql` (concede permisos `on all tables in schema public`, no columna a columna).
+- PR abierto contra `wip/v0`, sin fusionar.

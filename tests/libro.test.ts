@@ -30,6 +30,7 @@ const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
   cuota_autonomo_mensual: 300,
   iva_compensar_inicial: 0,
   emitir_desde: null,
+  afectacion_vivienda_pct: null,
   ...over,
 });
 
@@ -39,7 +40,7 @@ const libro = (over: Partial<Libro> = {}): Libro => ({
   facturas: [],
   gastos: [],
   presentaciones: [],
-  datos: { facturas: [], gastos: [], cuotaMes: () => 300, bienes: [], pagado130: () => null, ivaCompensarInicial: 0 },
+  datos: { facturas: [], gastos: [], cuotaMes: () => 300, bienes: [], pagado130: () => null, ivaCompensarInicial: 0, afectacionVivienda: 0 },
   bienesAproximados: 0,
   cuotasRegistradas: 12,
   ...over,
@@ -324,7 +325,7 @@ describe("irpfACuenta", () => {
     libro({
       presentaciones,
       facturas: facturas.map((f, i) => factura({ id: `f${i}`, fecha: f.fecha, base: f.base, retencion: f.retencion, total: f.base })),
-      datos: { facturas, gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0 },
+      datos: { facturas, gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0, afectacionVivienda: 0 },
     });
 
   it("año con 1T-3T presentados y el 4T estimado", () => {

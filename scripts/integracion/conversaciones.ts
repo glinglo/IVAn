@@ -558,6 +558,77 @@ async function main() {
     assert.match(ultimoTexto(), /Última factura: 00339/);
   });
 
+  // ===== Suministros de casa =====
+
+  await caso("/ajustes vivienda: 20,15 guarda el % de afectación", async () => {
+    await mensaje("/ajustes vivienda: 20,15");
+    assert.match(ultimoTexto(), /20,15 %/);
+    await mensaje("/ajustes");
+    assert.match(ultimoTexto(), /Vivienda: 20,15 %/);
+  });
+
+  const facturaLuz = {
+    es_factura: true, proveedor: "Endesa", nif_proveedor: "A81948077", pais: "ES", numero_factura: "E-100",
+    fecha: "2026-11-15", concepto: "electricidad", categoria: "otro" as const, categoria_gasto: "suministros" as const, moneda: "EUR",
+    base: 82.64, iva: 17.36, total: 100, desglose_iva: [{ tipo_pct: 21, base: 82.64, cuota: 17.36 }], iva_espanol: true, nif_destinatario: "00000000T", notas: null,
+  };
+  let gastoLuzId = "";
+  await caso("Factura de luz: el borrador detecta el suministro de casa y cuenta sus porcentajes", async () => {
+    F.archivosTelegram.set("foto-luz", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    F.guionClaude.push(forzada("guardar_gasto", facturaLuz));
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-luz", file_unique_id: "ul1", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "E-100")).data![0];
+    gastoLuzId = g.id;
+    assert.equal(g.uso, "vivienda");
+    const m = ultimoConBotones();
+    assert.match(String(m.params.text), /🏠 Suministro de casa: cuenta el 6,05 % en el IRPF/);
+    assert.match(JSON.stringify(m.params.reply_markup), /g:uso:no_vivienda/);
+  });
+
+  await caso("Confirmar la factura de luz la guarda con uso = vivienda", async () => {
+    await pulsar(`g:ok:${gastoLuzId}`, await idMensajeGasto(gastoLuzId));
+    const g = (await db().from("gastos").select("uso, estado").eq("id", gastoLuzId).single()).data!;
+    assert.equal(g.estado, "confirmado");
+    assert.equal(g.uso, "vivienda");
+  });
+
+  let gastoLuz2Id = "";
+  await caso('Botón «No es de casa»: el gasto deja de contar como vivienda', async () => {
+    F.archivosTelegram.set("foto-luz2", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    F.guionClaude.push(forzada("guardar_gasto", { ...facturaLuz, numero_factura: "E-101" }));
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-luz2", file_unique_id: "ul2", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "E-101")).data![0];
+    gastoLuz2Id = g.id;
+    await pulsar(`g:uso:no_vivienda:${gastoLuz2Id}`, await idMensajeGasto(gastoLuz2Id));
+    const actualizado = (await db().from("gastos").select("uso").eq("id", gastoLuz2Id).single()).data!;
+    assert.equal(actualizado.uso, null);
+    await pulsar(`g:ok:${gastoLuz2Id}`, await idMensajeGasto(gastoLuz2Id));
+  });
+
+  await caso("Gasto en un trimestre con el 303 ya presentado: su IVA se mueve al primer trimestre libre", async () => {
+    // El 3T 2026 ya está presentado desde el caso de arriba («Presentado el 303 del 3T»); aquí se
+    // presentan también el 1T y el 2T (los crea el seed sin fecha, como pendientes), para que solo
+    // quede libre el 4T.
+    const u1 = await db().from("presentaciones").update({ fecha: "2026-04-20", importe: 0 }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", 1);
+    const u2 = await db().from("presentaciones").update({ fecha: "2026-07-20", importe: 0 }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", 2);
+    assert.ok(!u1.error && !u2.error, "no se pudo marcar el 1T/2T como presentados");
+    F.guionClaude.push(
+      forzada("guardar_gasto", {
+        es_factura: true, proveedor: "Anysphere, Inc. (Cursor)", nif_proveedor: "US123", pais: "US", numero_factura: "CUR-0100",
+        fecha: "2026-03-10", concepto: "suscripción Cursor", categoria: "otro" as const, categoria_gasto: "software_ia" as const, moneda: "EUR",
+        base: 20, iva: 0, total: 20, desglose_iva: [], iva_espanol: false, nif_destinatario: "00000000T", notas: null,
+      }),
+    );
+    F.archivosTelegram.set("foto-cursor-1t", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-cursor-1t", file_unique_id: "ucf1", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "CUR-0100")).data![0];
+    const m = ultimoConBotones();
+    assert.match(String(m.params.text), /El 1T ya está presentado: su IVA entra en el 303 del 4T/);
+    await pulsar(`g:ok:${g.id}`, await idMensajeGasto(g.id));
+    const confirmado = (await db().from("gastos").select("periodo_iva").eq("id", g.id).single()).data!;
+    assert.equal(confirmado.periodo_iva, "2026-10-01");
+  });
+
   // ===== Avisos =====
 
   await caso("Cron: rechaza sin el secreto", async () => {

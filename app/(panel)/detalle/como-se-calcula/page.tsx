@@ -2,7 +2,7 @@ import { Card, PageHeader } from "@glinglo/vela-ds";
 import { cargarLibro, irpfACuenta, pygHasta } from "@/lib/libro";
 import { pygTrimestre } from "@/lib/inicio";
 import { amortizacionDelAnioPorBien, type BienCalc } from "@/lib/calculo";
-import { eurosSinCentimos, hoyMadrid, nombreMes, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe } from "@/lib/fiscal";
+import { eurosSinCentimos, hoyMadrid, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe } from "@/lib/fiscal";
 import { AccionesCabecera } from "@/components/AccionesCabecera";
 import { Periodo } from "@/components/Periodo";
 import { db } from "@/lib/db";
@@ -38,6 +38,12 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
   const desde = periodo === null ? `${anio}-01-01` : rangoTrimestre(anio, periodo).desde;
 
   const p = periodo === null ? pygHasta(libro, hasta) : pygTrimestre(libro, anio, periodo, hasta);
+
+  const afectacionVivienda = libro.ajustes.afectacion_vivienda_pct ?? 0;
+  const gastosVivienda = libro.gastos.filter((g) => g.uso === "vivienda" && g.fecha >= desde && g.fecha <= hasta);
+  const viviendaPagado = round2(gastosVivienda.reduce((s, g) => s + g.base + g.iva, 0));
+  const viviendaIrpf = round2(gastosVivienda.reduce((s, g) => s + round2(g.base * 0.3 * (afectacionVivienda / 100)), 0));
+  const viviendaIva = round2(gastosVivienda.reduce((s, g) => s + round2(g.iva * (afectacionVivienda / 100)), 0));
 
   const irpf = irpfACuenta(libro, libro.presentaciones, anio, periodo, hoy);
   const teQueda = round2(p.rendimientoNeto - irpf.total);
@@ -105,6 +111,12 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
             <span>-{eurosSinCentimos(p.gastosFacturas)}</span>
           </div>
           <p className="text-caption text-tertiary">Bases de los gastos confirmados. El IVA deducible no cuenta como gasto; el no deducible, sí.</p>
+          {gastosVivienda.length > 0 && (
+            <p className="text-caption text-tertiary">
+              Suministros de casa: {eurosSinCentimos(viviendaPagado)} pagados → {eurosSinCentimos(viviendaIrpf)} de gasto en el IRPF (30 % del{" "}
+              {pct(afectacionVivienda, 2)}) e {eurosSinCentimos(viviendaIva)} de IVA deducible.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">

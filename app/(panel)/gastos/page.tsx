@@ -278,7 +278,11 @@ export default async function Gastos({
                             {nombreCorto(g.proveedor ?? "?")}
                           </span>
                         }
-                        description={`${fechaES(g.fecha)} · ${g.categoria ? ETIQUETA_CATEGORIA[g.categoria] : "Sin categoría"}`}
+                        description={`${fechaES(g.fecha)} · ${g.categoria ? ETIQUETA_CATEGORIA[g.categoria] : "Sin categoría"}${
+                          g.uso === "vivienda" && libro.ajustes.afectacion_vivienda_pct !== null
+                            ? ` · Casa ${pct(libro.ajustes.afectacion_vivienda_pct, 2)}`
+                            : ""
+                        }`}
                         value={euros(g.base + g.iva)}
                         badge={{ label: CORTO_IVA[g.tipo] ?? g.tipo, type: "secondary" }}
                       />

@@ -19,6 +19,7 @@ const base = (cuota: number): DatosCalc => ({
   bienes: [{ fecha_compra: "2025-01-01", base: 2399.08, pct_anual: 26 }],
   pagado130: () => null,
   ivaCompensarInicial: 0,
+  afectacionVivienda: 0,
 });
 
 describe("P&L de la gestoría (sin cuota de autónomo)", () => {
