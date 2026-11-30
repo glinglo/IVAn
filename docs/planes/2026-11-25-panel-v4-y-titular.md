@@ -216,14 +216,20 @@ Jose lo vio en un móvil de 390 px (vista previa del PR #30). En la misma rama `
 
 Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
 
+> **Ajustes del 30/11/2026 (aprobados por Jose), por lo que ha cambiado desde el 25/11:**
+> - La migración 011 ya la usó el plan de los suministros de casa (PR #31): **esta es la 012**, y su SQL se ejecuta **antes de fusionar** (el código nuevo lee la columna).
+> - **Suministros de casa** (`uso = "vivienda"`, luz, agua, gas, teléfono, internet): en «Gastado» y en «Te queda» cuenta **solo la parte del despacho**, `base × afectacion_vivienda_pct / 100` (20,15 %). El resto es un gasto de casa, no del negocio. Sin porcentaje en ajustes, no cuentan.
+> - **Colores:** solo tokens de Vela (como en la G.2.1), nada de hexadecimales.
+> - Las cifras de «Comprueba» son del 25/11; desde entonces hay más gastos (noviembre, Cursor, suministros). Si no cuadran exactamente, apuntar las que salgan y comprobar que los cuadres internos se cumplen al céntimo.
+
 ### Datos
 
-- **Migración `supabase/migrations/011_objetivo.sql`:**
+- **Migración `supabase/migrations/012_objetivo.sql`:**
   ```sql
   alter table ajustes add column if not exists objetivo_neto_mensual numeric(10,2);
   ```
   Campo `objetivo_neto_mensual: number | null` en `Ajustes` (`lib/db.ts`).
-- **SQL para Jose después de fusionar:** el contenido de la 011 y
+- **SQL para Jose antes de fusionar:** el contenido de la 012 y
   ```sql
   update ajustes set objetivo_neto_mensual = 3000 where id = 1;
   select objetivo_neto_mensual from ajustes;
@@ -232,7 +238,7 @@ Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
   - Acepta `objetivo`: `/ajustes objetivo: 3000` (o `3.000`, `3000 €`) guarda el número; `ninguno` lo borra.
   - Responde «✅ Objetivo: 3.000 € limpios al mes».
   - El resumen de `/ajustes` sin argumentos añade una línea «Objetivo: 3.000 € al mes» (o «sin objetivo») y el ejemplo de uso.
-- **Configuración** (`/ajustes`): grupo «Tu objetivo» con «Te queda al mes: 3.000 €» (o «Sin objetivo»).
+- **Configuración** (`/ajustes`): grupo «Tu objetivo» con «Te queda al mes: 3.000 €» (o «Sin objetivo»), y debajo «Tu vivienda»: «20,15 % afecta a la actividad (censo)» (o «Sin declarar»), que se cambia con `/ajustes vivienda: …`.
 
 ### Funciones nuevas: `lib/negocio.ts`, con tests en `tests/negocio.test.ts`
 
@@ -243,7 +249,7 @@ Todas puras, a partir de `Libro` y de `pyg` (sin tocar `lib/calculo.ts`).
    - Si el periodo no tiene ningún mes terminado (enero, o el trimestre recién empezado), devuelve el mes en curso marcado como `abierto: true`.
 2. **`bolsilloMes(libro, mes)`** → `{ facturado, gastos, cuota, irpf, teQueda }`:
    - **facturado:** suma de la base de las facturas del mes. La subvención del Mac no entra: no es dinero que llegue este año.
-   - **gastos:** suma de la `base` de los gastos confirmados del mes, **sin** el límite de comidas de `limitesRestauracion` (es lo que salió de la cuenta). El IVA deducible no cuenta, porque se recupera en el 303. En «Sin IVA deducible» el IVA ya va dentro de la `base` (`lib/gastos.ts`).
+   - **gastos:** suma de la `base` de los gastos confirmados del mes, **sin** el límite de comidas de `limitesRestauracion` (es lo que salió de la cuenta). El IVA deducible no cuenta, porque se recupera en el 303. En «Sin IVA deducible» el IVA ya va dentro de la `base` (`lib/gastos.ts`). **Suministros de casa** (`uso === "vivienda"`): solo `base × afectacionVivienda / 100`.
    - **cuota:** `datos.cuotaMes(mes)`.
    - **irpf:** `max(0, 20 % × (rendimiento neto acumulado a fin de mes − el acumulado a fin del mes anterior))`, con `pyg`, igual que `seriesMensuales`. Ese rendimiento incluye la amortización, el 5 % y la subvención, porque es la base del 130.
    - **teQueda** = facturado − gastos − cuota − irpf. Puede ser negativo.
@@ -270,6 +276,7 @@ Todas puras, a partir de `Libro` y de `pyg` (sin tocar `lib/calculo.ts`).
 
 **Tests** (con fixtures pequeños, más uno con la forma de los datos de 2026):
 - un mes normal, un mes sin facturas (teQueda negativo) y un mes con una comida por encima del límite (cuenta entera);
+- una factura de luz de 82,64 € de base con `uso = "vivienda"` y afectación 20,15: cuenta 16,65 € en «gastos»; con afectación 0, no cuenta;
 - la suma de los `bolsilloMes` de un año = `bolsillo` del año;
 - `reparto100` suma 100 en varios casos, incluido `teQueda` negativo;
 - `facturacionParaObjetivo` con 3.000 €, gastos 2.251 €, cuota 4.529,30 € y 10 meses → 4.430 €;
