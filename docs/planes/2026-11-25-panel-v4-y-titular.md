@@ -381,6 +381,12 @@ Todas puras, a partir de `Libro` y de `pyg` (sin tocar `lib/calculo.ts`).
 
 Maquetas: `ImpuestosEscritorio4.html` e `ImpuestosMovil4.html`.
 
+> **Ajustes del 30/11/2026 (aprobados por Jose), además de lo de abajo:**
+> 1. **Retoque de la G.3, barra del objetivo** (`app/(panel)/page.tsx`): hoy sale naranja (`Meter tone="warning"`) y «Faltan X €» en rojo (`text-alert-warning-fg`). No llegar al objetivo no es urgente y el naranja es el color que Jose descartó. Cuando no se llega: `Meter tone="brand"` (lila) y «Faltan X €» en `text-secondary` con `font-medium`. Cuando se llega, como ahora (verde).
+> 2. **Prueba de humo fija, `npm run humo`** (`scripts/humo.ts` o similar): automatiza lo que se hizo a mano en la revisión del PR #32. Arranca el servidor simulado de `scripts/integracion/fakes.ts` sobre el Postgres de pruebas, hace `next start` con un `PANEL_SECRET` de prueba inventado (nunca el de `.env.local`), firma una cookie de sesión con el algoritmo de `lib/sesion.ts` y hace `curl` a todas las páginas del panel (`/`, `/?anio=2026&periodo=4`, `/ventas`, `/gastos`, `/impuestos` con sus filtros, `/impuestos/2026/4`, `/impuestos/2026/390`, `/ajustes`, `/detalle/como-se-calcula`). Falla si alguna no da 200. Documentarlo en `docs/PUESTA_EN_MARCHA.md` (o en el README de `scripts/integracion`) y usarlo para el «Comprueba» de esta fase en vez de `next start` + `curl` a mano.
+> 3. **Recordatorio de la G.3:** nada de pasar funciones de una página de servidor a un componente de Vela (son todos de cliente); si hace falta, un componente de cliente pequeño como `RepartoCien` o `GraficoTipoIva`. Solo tokens de Vela.
+> 4. Las cifras de «Comprueba» son del 25/11; si cambian por los gastos metidos después, apuntar las que salgan.
+
 ### Funciones (en `lib/impuestos.ts`, con tests en `tests/impuestos.test.ts`)
 
 1. **`filasPresentaciones(presentaciones, librosPorAnio, hoy)`** → `FilaPresentacion[]`, con `{ modelo, anio, periodo, fecha, resultado, calculado, estado, nota?, href }`:
