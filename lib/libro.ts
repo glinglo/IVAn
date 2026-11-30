@@ -244,6 +244,21 @@ export async function cargarAniosConPresentaciones(anioActual: number): Promise<
   return rangoAniosDesde(anioMin, anioActual);
 }
 
+/** Del primer año con facturas o gastos hasta el actual, el más reciente primero. Para el
+ * `SelectorPeriodo` de Inicio, Ventas y Gastos. */
+export async function cargarAniosConDatos(anioActual: number): Promise<number[]> {
+  const [f, g] = await Promise.all([
+    db().from("facturas").select("fecha").order("fecha", { ascending: true }).limit(1),
+    db().from("gastos").select("fecha").neq("estado", "descartado").order("fecha", { ascending: true }).limit(1),
+  ]);
+  if (f.error) throw f.error;
+  if (g.error) throw g.error;
+  const fechas = [f.data?.[0]?.fecha, g.data?.[0]?.fecha].filter((x): x is string => !!x);
+  const anios = fechas.map((fecha) => Number(fecha.slice(0, 4)));
+  const anioMin = anios.length ? Math.min(...anios, anioActual) : anioActual;
+  return rangoAniosDesde(anioMin, anioActual);
+}
+
 /** Los 303 presentados de todos los años, con sus casillas (para `saldoIvaCompensar`). */
 export async function cargarPresentaciones303(): Promise<Presentacion[]> {
   const r = await db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha, casillas").eq("modelo", "303").not("casillas", "is", null);

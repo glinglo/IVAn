@@ -31,6 +31,8 @@ export interface Ajustes {
   emitir_desde: string | null;
   /** % de la vivienda afecta a la actividad (censo 036). Null = no trabaja en casa. */
   afectacion_vivienda_pct: number | null;
+  /** Lo que Jose quiere quedarse limpio al mes. Null = sin objetivo. */
+  objetivo_neto_mensual: number | null;
 }
 
 export interface Cliente {

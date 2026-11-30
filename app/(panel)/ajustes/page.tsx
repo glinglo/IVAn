@@ -1,7 +1,7 @@
 import { PageHeader, ListGroup, ListItem, Badge, NoticeStrip } from "@glinglo/vela-ds";
 import { getAjustes, getClientes, db } from "@/lib/db";
 import { amortizacionDelAnio, subvencionesDelAnio, type BienCalc } from "@/lib/calculo";
-import { euros, fechaES, hoyMadrid } from "@/lib/fiscal";
+import { euros, eurosSinCentimos, fechaES, hoyMadrid, pct } from "@/lib/fiscal";
 import { modoParalelo, siguienteNumero } from "@/lib/externas";
 
 const BOT_URL = "https://t.me/Ivanelgestorbot";
@@ -68,6 +68,19 @@ export default async function Ajustes() {
       <ListGroup label="Cuota de autónomo">
         <ListItem title="Cuota mensual por defecto" value={euros(ajustes.cuota_autonomo_mensual)} />
         <ListItem title={`Meses registrados en ${anioActual}`} value={`${cuotasRes.count ?? 0} de 12`} />
+      </ListGroup>
+
+      <ListGroup label="Tu objetivo">
+        <ListItem
+          title="Te queda al mes"
+          value={ajustes.objetivo_neto_mensual !== null ? eurosSinCentimos(ajustes.objetivo_neto_mensual) : "Sin objetivo"}
+        />
+      </ListGroup>
+
+      <ListGroup label="Tu vivienda">
+        <ListItem
+          title={ajustes.afectacion_vivienda_pct !== null ? `${pct(ajustes.afectacion_vivienda_pct, 2)} afecta a la actividad (censo)` : "Sin declarar"}
+        />
       </ListGroup>
 
       <ListGroup label="Bienes que se amortizan">

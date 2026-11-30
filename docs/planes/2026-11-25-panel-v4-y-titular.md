@@ -216,14 +216,20 @@ Jose lo vio en un móvil de 390 px (vista previa del PR #30). En la misma rama `
 
 Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
 
+> **Ajustes del 30/11/2026 (aprobados por Jose), por lo que ha cambiado desde el 25/11:**
+> - La migración 011 ya la usó el plan de los suministros de casa (PR #31): **esta es la 012**, y su SQL se ejecuta **antes de fusionar** (el código nuevo lee la columna).
+> - **Suministros de casa** (`uso = "vivienda"`, luz, agua, gas, teléfono, internet): en «Gastado» y en «Te queda» cuenta **solo la parte del despacho**, `base × afectacion_vivienda_pct / 100` (20,15 %). El resto es un gasto de casa, no del negocio. Sin porcentaje en ajustes, no cuentan.
+> - **Colores:** solo tokens de Vela (como en la G.2.1), nada de hexadecimales.
+> - Las cifras de «Comprueba» son del 25/11; desde entonces hay más gastos (noviembre, Cursor, suministros). Si no cuadran exactamente, apuntar las que salgan y comprobar que los cuadres internos se cumplen al céntimo.
+
 ### Datos
 
-- **Migración `supabase/migrations/011_objetivo.sql`:**
+- **Migración `supabase/migrations/012_objetivo.sql`:**
   ```sql
   alter table ajustes add column if not exists objetivo_neto_mensual numeric(10,2);
   ```
   Campo `objetivo_neto_mensual: number | null` en `Ajustes` (`lib/db.ts`).
-- **SQL para Jose después de fusionar:** el contenido de la 011 y
+- **SQL para Jose antes de fusionar:** el contenido de la 012 y
   ```sql
   update ajustes set objetivo_neto_mensual = 3000 where id = 1;
   select objetivo_neto_mensual from ajustes;
@@ -232,7 +238,7 @@ Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
   - Acepta `objetivo`: `/ajustes objetivo: 3000` (o `3.000`, `3000 €`) guarda el número; `ninguno` lo borra.
   - Responde «✅ Objetivo: 3.000 € limpios al mes».
   - El resumen de `/ajustes` sin argumentos añade una línea «Objetivo: 3.000 € al mes» (o «sin objetivo») y el ejemplo de uso.
-- **Configuración** (`/ajustes`): grupo «Tu objetivo» con «Te queda al mes: 3.000 €» (o «Sin objetivo»).
+- **Configuración** (`/ajustes`): grupo «Tu objetivo» con «Te queda al mes: 3.000 €» (o «Sin objetivo»), y debajo «Tu vivienda»: «20,15 % afecta a la actividad (censo)» (o «Sin declarar»), que se cambia con `/ajustes vivienda: …`.
 
 ### Funciones nuevas: `lib/negocio.ts`, con tests en `tests/negocio.test.ts`
 
@@ -243,7 +249,7 @@ Todas puras, a partir de `Libro` y de `pyg` (sin tocar `lib/calculo.ts`).
    - Si el periodo no tiene ningún mes terminado (enero, o el trimestre recién empezado), devuelve el mes en curso marcado como `abierto: true`.
 2. **`bolsilloMes(libro, mes)`** → `{ facturado, gastos, cuota, irpf, teQueda }`:
    - **facturado:** suma de la base de las facturas del mes. La subvención del Mac no entra: no es dinero que llegue este año.
-   - **gastos:** suma de la `base` de los gastos confirmados del mes, **sin** el límite de comidas de `limitesRestauracion` (es lo que salió de la cuenta). El IVA deducible no cuenta, porque se recupera en el 303. En «Sin IVA deducible» el IVA ya va dentro de la `base` (`lib/gastos.ts`).
+   - **gastos:** suma de la `base` de los gastos confirmados del mes, **sin** el límite de comidas de `limitesRestauracion` (es lo que salió de la cuenta). El IVA deducible no cuenta, porque se recupera en el 303. En «Sin IVA deducible» el IVA ya va dentro de la `base` (`lib/gastos.ts`). **Suministros de casa** (`uso === "vivienda"`): solo `base × afectacionVivienda / 100`.
    - **cuota:** `datos.cuotaMes(mes)`.
    - **irpf:** `max(0, 20 % × (rendimiento neto acumulado a fin de mes − el acumulado a fin del mes anterior))`, con `pyg`, igual que `seriesMensuales`. Ese rendimiento incluye la amortización, el 5 % y la subvención, porque es la base del 130.
    - **teQueda** = facturado − gastos − cuota − irpf. Puede ser negativo.
@@ -270,6 +276,7 @@ Todas puras, a partir de `Libro` y de `pyg` (sin tocar `lib/calculo.ts`).
 
 **Tests** (con fixtures pequeños, más uno con la forma de los datos de 2026):
 - un mes normal, un mes sin facturas (teQueda negativo) y un mes con una comida por encima del límite (cuenta entera);
+- una factura de luz de 82,64 € de base con `uso = "vivienda"` y afectación 20,15: cuenta 16,65 € en «gastos»; con afectación 0, no cuenta;
 - la suma de los `bolsilloMes` de un año = `bolsillo` del año;
 - `reparto100` suma 100 en varios casos, incluido `teQueda` negativo;
 - `facturacionParaObjetivo` con 3.000 €, gastos 2.251 €, cuota 4.529,30 € y 10 meses → 4.430 €;
@@ -543,3 +550,60 @@ Maquetas: `ImpuestosEscritorio4.html` e `ImpuestosMovil4.html`.
 - No se ha tocado `app/(panel)/layout.tsx`: el `-mx-4 -mt-4` y el `pt-4` del `main` seguían encajando con el nuevo `mb-6`, sin que hiciera falta mover nada de la cabecera fuera de `CabeceraMovil`.
 - Comprobado en el Mac de Jose: `npm test` (169 tests, los de la fusión de `wip/v0`), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`): **64 conversaciones, 0 mal**. No se ha podido comprobar a 390 px en un navegador real en este entorno (la animación del `Sheet`, el 85 % de ancho máximo y si «reducir movimiento» la quita): queda para la vista previa de Vercel, como en la G.2.
 - PR #30 actualizado (mismo PR, nuevo commit), contra `wip/v0`, sin fusionar.
+
+**Fase G.3 · Inicio v4 (30/11/2026, rama `plan/panel-v4-g3`, desde `wip/v0`, con los ajustes del 30/11 incluidos):**
+
+- **Migración `supabase/migrations/012_objetivo.sql`** (la 011 la usó el plan de suministros de casa, PR #31): `ajustes.objetivo_neto_mensual numeric(10,2)`. SQL para Jose, antes de fusionar, al final de estas notas.
+- **`lib/db.ts`:** `Ajustes.objetivo_neto_mensual: number | null`.
+- **`lib/bot.ts`:** `/ajustes objetivo: 3000` (admite `3.000`, `3000 €`, coma decimal) y `objetivo: ninguno`; línea «Objetivo: …» en el resumen de `/ajustes` y en el texto de ayuda para cambiarlo. Primer intento con `euros()` en el resumen daba «3.000,00 € al mes» en vez de «3.000 € al mes»: se cambió a `eurosSinCentimos()` (lo detectó la integración, no la revisión manual).
+- **`lib/negocio.ts`** (nuevo, con tests en `tests/negocio.test.ts`, 16 tests): `mesesCerrados`, `bolsilloMes`, `bolsillo`, `reparto100`, `facturacionParaObjetivo` y `saludNegocio`, tal cual el plan. Reutiliza `comparativaAnual` y `dependencia` de `lib/libro.ts` en vez de reimplementarlos (ya existían con los umbrales correctos, usados en Ventas). `reparto100` usa el método del resto mayor sobre los cuatro importes en euros (que suman exactamente lo facturado cuando `teQueda > 0`, así que el reparto por euros y por porcentaje coinciden); con `teQueda ≤ 0`, reparte el 100 solo entre cuota/IRPF/gastos. `diaFin` se ha exportado desde `lib/inicio.ts` para reutilizarla (antes era privada).
+- **`lib/inicio.ts`:** fuera `seriesMensuales`, `MesSerie`, `salud` e `Indicador` (sin uso ya en ningún sitio: los sustituye `lib/negocio.ts`). Se quedan `cascada`, `pygTrimestre`, `clasificarAvisos`, `avisosVisibles` y `diaFin` (ahora exportada), que siguen haciendo falta. Sus tests en `tests/inicio.test.ts` se han borrado con ellos (de 185 a 180 tests en total, con los 16 nuevos de `negocio.test.ts`).
+- **`components/Barras.tsx`:** borrado (sin uso: era solo para el Inicio anterior).
+- **`components/SelectorPeriodo.tsx`** (nuevo): un único `Dropdown` de Vela para año y trimestre, en vez del desplegable del año (`AccionesCabecera`) y el `SegmentedControl` de trimestres (`Periodo`) por separado. El `Dropdown` de Vela enseña en el botón la `label` de la opción seleccionada (no hay una prop de texto del botón aparte): para la etiqueta propia de cada página («Año 2026 · ene–oct» en Inicio), la opción que coincide con el valor actual lleva esa etiqueta en vez de «Año 2026»; las demás opciones de la lista se ven con su etiqueta normal. Sustituye a `Periodo` y a `AccionesCabecera` en **Inicio, Ventas y Gastos**; `Periodo.tsx` y `AccionesCabecera.tsx` no se borran porque los sigue usando Impuestos (`AccionesCabecera`) y «Cómo se calcula» (los dos), que no estaban en el alcance de esta fase.
+- **`lib/libro.ts`:** `cargarAniosConDatos(anioActual)` (del primer año con facturas o gastos al actual), con el mismo patrón que `cargarAniosConPresentaciones`.
+- **`components/GraficoTeQueda.tsx`** (nuevo): envuelve el `BarChart` de Vela, que **sí admite** una línea de referencia (`average`) — la duda del plan no hacía falta resolverla con un componente propio —, y le añade solo la etiqueta «Objetivo X €», que Vela no pinta. La posición de la etiqueta se calcula a mano (en píxeles, no en %) a partir del `height` fijo del gráfico y de la reserva de espacio de las etiquetas de los meses (`gap-2` + `text-caption`, 24 px), para que quede justo encima de la línea.
+- **`app/(panel)/page.tsx`** (Inicio): reescrita entera según la maqueta y el texto del plan (con los ajustes del 30/11: suministros de casa solo la parte del despacho en «Gastado»/«Te queda», y solo tokens de Vela). «Hola, Jose» fuera; título «Tu negocio». Tarjeta «Resultados» (Te queda limpio + barra del objetivo, Facturado/Gastado, reparto de 100 € con `StackedBar`), «Salud del negocio» (con `saludNegocio`, iconos de Lucide y los tokens `bg-badge-*`/`text-badge-*-fg` de Vela para los tres estados) y «Te queda cada mes» (`GraficoTeQueda`). Columna derecha: solo «Por hacer» (fuera «Más detalle»: ya está en la barra lateral). El margen deja de ser indicador.
+- **`app/(panel)/ventas/page.tsx` y `app/(panel)/gastos/page.tsx`:** cambiado `AccionesCabecera` + `Periodo` por `SelectorPeriodo` (desktop en la cabecera, móvil justo debajo); lo que cuenta cada periodo no cambia.
+- **`app/(panel)/detalle/como-se-calcula/page.tsx`:** sección nueva arriba, «Lo que te queda» (facturado, gastos, cuota, IRPF del 20 % del beneficio del periodo, con `bolsillo()`), antes de la cascada de siempre, que ahora lleva el título «Lo que ve Hacienda: rendimiento neto, la base del 130 y de la Renta». Párrafo nuevo al final explicando por qué no coinciden (amortización y 5 % no salen de la cuenta; lo pagado de verdad es el 130 más las retenciones; la Renta ajusta al final). No se ha tocado el selector de esta página (sigue con `Periodo`/`AccionesCabecera`: no estaba en el alcance de la G.3).
+- **`app/(panel)/ajustes/page.tsx`** (Configuración): grupos nuevos «Tu objetivo» («Te queda al mes: X €» o «Sin objetivo») y «Tu vivienda» («X % afecta a la actividad (censo)» o «Sin declarar»).
+- **Colores:** todo por tokens de Vela, como pedían los ajustes del 30/11; nada de hexadecimales nuevos. Para los iconos de «Salud del negocio» se han usado `bg-badge-destructive`/`text-badge-destructive-fg` (riesgo), `bg-badge-onhold`/`text-badge-onhold-fg` (atención), `bg-badge-tertiary`/`text-badge-tertiary-fg` (info) y `bg-badge-success`/`text-badge-success-fg` (bien): existen como tokens semánticos de Vela, no había que inventar nada.
+- **Integración** (`scripts/integracion/conversaciones.ts`): los dos casos que pedía el plan, `/ajustes objetivo: 3000` y `/ajustes objetivo: ninguno`, justo después de `/ajustes vivienda: 20,15`.
+- **Comprobado en el Mac de Jose:** `npm test` (180 tests), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`, con la migración 012 ya incluida en el reset): **66 conversaciones, 0 mal**.
+- **No se ha podido hacer** `next start` + `curl` a las rutas del panel ni la revisión visual a 1440/390 px: las páginas del panel exigen sesión (`exigirSesion`), y generar una cookie de sesión válida habría necesitado leer `PANEL_SECRET` de `.env.local`, que el propio entorno de Claude Code bloquea por ser un secreto. Jose puede hacer esa comprobación en su Mac con su sesión ya iniciada en el navegador.
+- PR abierto contra `wip/v0`, sin fusionar.
+
+### SQL para Jose, antes de fusionar
+
+```sql
+alter table ajustes add column if not exists objetivo_neto_mensual numeric(10,2);
+comment on column ajustes.objetivo_neto_mensual is 'Lo que Jose quiere quedarse limpio al mes. Null = sin objetivo.';
+
+update ajustes set objetivo_neto_mensual = 3000 where id = 1;
+select objetivo_neto_mensual from ajustes;
+```
+
+**30/11/2026, revisión del PR #32 (misma rama):**
+
+- **Fallo corregido en `bolsilloMes`** (`lib/negocio.ts`): para enero, pedía `pyg(libro.datos, "{año anterior}-12-31")` para calcular el «acumulado del mes anterior», pero `pyg` es siempre desde el 1 de enero de **ese** año: para el 31/12 del año anterior calculaba un año entero sin ninguna factura, pero con las 12 cuotas y la amortización de ese año, y daba un rendimiento muy negativo (≈ −5.600 € con los datos reales) que inflaba el IRPF de enero en ≈ 1.100 €. Ahora, si `mes` termina en `-01`, el rendimiento del mes anterior es `0` directamente (igual que hacía `seriesMensuales`, a la que no le pasaba esto porque empezaba su acumulado en `{ ingresos: 0, … }` en vez de llamar a `pyg` de un mes "cero").
+- **Tests nuevos** (`tests/negocio.test.ts`, +2, de 16 a 18 en el archivo):
+  - Enero con cuota por defecto y un bien amortizándose desde el año anterior: el IRPF de `bolsilloMes` es exactamente el 20 % del `rendimientoNeto` de enero (`pyg` al 31/01), no del delta con un diciembre inflado; antes del arreglo salía por encima de 1.100 €, ahora por debajo de 400 €.
+  - La suma de los IRPF de los 12 meses de un año sin meses negativos es exactamente el 20 % del rendimiento del año completo (el telescopado de los acumulados tiene que cuadrar al céntimo).
+- **Cifras de «Año 2026 · ene–oct»**, calculadas con `bolsillo()`/`mesesCerrados()` sobre `tests/fixtures/datos_2026.json` (las 11 facturas y 71 gastos que reproducen la hoja de la gestoría; cuota 452,93 €, afectación de vivienda 20,15 %, objetivo 3.000 €; **sin** las facturas de suministros ni los Cursor histéricos que se han ido metiendo al bot desde el 22/11, que no están en este fixture — son una aproximación, no el panel real):
+  - facturado: **29.460,00 €**
+  - gastos: **2.041,44 €**
+  - cuota: **4.529,30 €**
+  - IRPF: **4.250,20 €**
+  - te queda: **18.639,06 €**, **≈ 1.863,91 € al mes**, **62 % del objetivo de 3.000 €**
+  - reparto de 100 €: 63 para ti · 15 autónomo · 15 IRPF · 7 gastos
+- **Comprobado en el Mac de Jose:** primer intento con el puerto 54321 (el del servidor simulado de `scripts/integracion/fakes.ts`) ocupado por una conexión saliente efímera de otra cosa en el Mac (`netstat` la enseña como `ESTABLISHED` hacia un host remoto, no un servidor escuchando): 3 tests de `tests/claude-sin-tool-choice.test.ts` (sin relación con esta fase) se saltaron y `conversaciones.ts` no pudo arrancar. No se tocó nada para esquivarlo (ni matar el proceso, que no era mío, ni cambiar el puerto fijo de `fakes.ts`). Al reintentarlo, el puerto ya estaba libre: `npm test` (**182 tests, todos en verde**), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`): **66 conversaciones, 0 mal**.
+- PR actualizado (mismo PR #32, nuevo commit), contra `wip/v0`, sin fusionar.
+
+**30/11/2026, segunda revisión del PR #32 (misma rama):**
+
+- **Error 500 en `/` corregido:** `app/(panel)/page.tsx` le pasaba `format={(v) => eurosSinCentimos(v)}` a `StackedBar` de Vela (un componente de cliente): una función no se puede serializar del servidor al cliente (React #441). **`components/RepartoCien.tsx`** nuevo (`"use client"`, mismo patrón que `GraficoTipoIva.tsx`): recibe las `parts` y le pone el `format` él mismo. Revisados `page.tsx`, `ventas/page.tsx`, `gastos/page.tsx`, `ajustes/page.tsx` y `detalle/como-se-calcula/page.tsx`: no queda ninguna otra función pasada directamente a un componente de Vela desde una página de servidor.
+- **Comprobado de verdad que las páginas abren**, con `next build && next start` y un `PANEL_SECRET` inventado en la propia línea de comandos (sin leer `.env.local`):
+  - Cookie de sesión firmada a mano con ese secreto, siguiendo `crearToken()`/`verificarToken()` de `lib/sesion.ts` (payload `{t:"sesion", exp}` en base64url + HMAC-SHA256 en base64url).
+  - Para los datos: el Postgres de pruebas (`scripts/integracion/reset-db.sh` + `arrancar.sh`, puerto 54322/3001). Primer intento apuntando `SUPABASE_URL` directo a PostgREST (puerto 3001) dio **500** en todas las rutas (`PGRST125 Invalid path specified`): el cliente de `@supabase/supabase-js` pide siempre `/rest/v1/…`, y PostgREST puro no tiene ese prefijo. Hace falta el servidor simulado de `scripts/integracion/fakes.ts` (puerto 54321), que sí quita el `/rest/v1` antes de reenviar a PostgREST — es el mismo que usa `conversaciones.ts`. Se ha arrancado solo, con un script de dos líneas (`F.arrancar()` + `F.jwt("service_role")`), sin tocar `fakes.ts`.
+  - Con eso, `curl` con la cookie a `/`, `/?anio=2026&periodo=4`, `/ventas`, `/gastos`, `/impuestos`, `/ajustes` y `/detalle/como-se-calcula`: **las siete dan 200**, sin nada en el log del servidor. `/` trae «Tu negocio» en el HTML.
+- **Comprobado además:** `npm test` (182 tests), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`conversaciones.ts`): **66 conversaciones, 0 mal**.
+- PR actualizado (mismo PR #32, nuevo commit), contra `wip/v0`, sin fusionar.

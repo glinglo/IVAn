@@ -1,6 +1,7 @@
 import { Card, PageHeader } from "@glinglo/vela-ds";
 import { cargarLibro, irpfACuenta, pygHasta } from "@/lib/libro";
 import { pygTrimestre } from "@/lib/inicio";
+import { bolsillo, mesesCerrados } from "@/lib/negocio";
 import { amortizacionDelAnioPorBien, type BienCalc } from "@/lib/calculo";
 import { eurosSinCentimos, hoyMadrid, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe } from "@/lib/fiscal";
 import { AccionesCabecera } from "@/components/AccionesCabecera";
@@ -49,6 +50,9 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
   const teQueda = round2(p.rendimientoNeto - irpf.total);
   const tPendiente = irpf.porPagar > 0 ? (periodo ?? (anio === anioActual ? tHoy : 4)) : null;
 
+  const b = bolsillo(libro, mesesCerrados(anio, periodo, hoy));
+  const beneficioIrpf = round2(b.irpf / 0.2);
+
   // Amortización bien a bien: para el año, amortizacionDelAnioPorBien; para un trimestre, la misma
   // diferencia de acumulados que usa pygTrimestre, pero por bien.
   const amortizacionesPorBien =
@@ -86,6 +90,33 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
         </div>
 
         <div className="h-px bg-separator" />
+
+        <h2 className="text-eyebrow text-tertiary">Lo que te queda</h2>
+
+        <div className="flex items-center justify-between text-body">
+          <span>Facturado</span>
+          <span>{eurosSinCentimos(b.facturado)}</span>
+        </div>
+        <div className="flex items-center justify-between text-body">
+          <span>Gastos</span>
+          <span>-{eurosSinCentimos(b.gastos)}</span>
+        </div>
+        <div className="flex items-center justify-between text-body">
+          <span>Cuota de autónomo</span>
+          <span>-{eurosSinCentimos(b.cuota)}</span>
+        </div>
+        <div className="flex items-center justify-between text-body">
+          <span>IRPF (20 % de {eurosSinCentimos(beneficioIrpf)} de beneficio)</span>
+          <span>-{eurosSinCentimos(b.irpf)}</span>
+        </div>
+        <div className="flex items-center justify-between text-body font-semibold">
+          <span>Te queda</span>
+          <span>{eurosSinCentimos(b.teQueda)}</span>
+        </div>
+
+        <div className="h-px bg-separator" />
+
+        <h2 className="text-eyebrow text-tertiary">Lo que ve Hacienda: rendimiento neto, la base del 130 y de la Renta</h2>
 
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between text-body">
@@ -183,6 +214,10 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
 
         <p className="text-caption text-tertiary">
           El IVA no entra en ninguna de estas cifras: lo que cobras de IVA se lo pasas a Hacienda en el 303.
+        </p>
+        <p className="text-caption text-tertiary">
+          «Te queda» y el rendimiento neto no coinciden: la amortización y el 5 % de difícil justificación no salen de tu cuenta; lo que has pagado de
+          verdad es el 130 más las retenciones, no el 20 % mensual de arriba; y la Renta ajusta el IRPF al final del año.
         </p>
       </Card>
     </div>

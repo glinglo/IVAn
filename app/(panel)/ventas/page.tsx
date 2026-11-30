@@ -1,9 +1,8 @@
 import { Badge, Button, Card, CardHeader, Meter, NoticeStrip, PageHeader, StackedBar } from "@glinglo/vela-ds";
-import { cargarHistoricoIngresos, cargarLibro, comparativaAnual, dependencia, proximaFactura, type FacturaLista } from "@/lib/libro";
+import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, dependencia, proximaFactura, type FacturaLista } from "@/lib/libro";
 import { euros, eurosSinCentimos, fechaES, hoyMadrid, nombreMes, pct, rangoTrimestre, trimestreDe } from "@/lib/fiscal";
 import { modoParalelo } from "@/lib/externas";
-import { AccionesCabecera } from "@/components/AccionesCabecera";
-import { Periodo } from "@/components/Periodo";
+import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { BloqueResultados } from "@/components/BloqueResultados";
 import { GraficoMes } from "@/components/GraficoMes";
 import { AvatarProveedor } from "@/components/AvatarProveedor";
@@ -36,10 +35,9 @@ export default async function Ventas({
 
   const anioCerrado = anio !== anioActual;
   const tHoy = trimestreDe(hoy).t;
-  const disponibles = anioCerrado ? [1, 2, 3, 4] : Array.from({ length: tHoy }, (_, i) => i + 1);
   const trimestreEnCurso = periodo !== null && !anioCerrado && periodo === tHoy;
 
-  const [libro, historico] = await Promise.all([cargarLibro(anio), cargarHistoricoIngresos()]);
+  const [libro, historico, anios] = await Promise.all([cargarLibro(anio), cargarHistoricoIngresos(), cargarAniosConDatos(anioActual)]);
   const facturas = libro.facturas.filter((f) => !periodo || trimestreDe(f.fecha).t === periodo);
   const base = facturas.reduce((s, f) => s + f.base, 0);
 
@@ -92,22 +90,19 @@ export default async function Ventas({
   const facturasMostradas = todo ? facturas : facturas.slice(0, FACTURAS_RECIENTES);
   const hayMas = !todo && facturas.length > FACTURAS_RECIENTES;
 
+  const etiquetaSelector = periodo === null ? `Año ${anio}` : `${periodo}T ${anio}`;
+  const selector = <SelectorPeriodo anio={anio} periodo={periodo} anios={anios} anioActual={anioActual} tHoy={tHoy} etiqueta={etiquetaSelector} />;
+
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Ventas" subtitle={`Lo que has facturado en ${anio}`} actions={<AccionesCabecera anio={anio} anioActual={anioActual} />} />
+      <PageHeader title="Ventas" subtitle={`Lo que has facturado en ${anio}`} actions={<div className="hidden lg:block">{selector}</div>} />
+      <div className="lg:hidden">{selector}</div>
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 lg:items-start">
         <div className="flex flex-col gap-6">
           <BloqueResultados>
             <Card className="p-4 lg:p-6 gap-5">
-              <CardHeader
-                title="Facturado"
-                subtitle={subtituloPeriodo}
-                actions={<div className="hidden lg:block"><Periodo valor={periodo === null ? "anio" : String(periodo)} anio={anio} disponibles={disponibles} /></div>}
-              />
-              <div className="lg:hidden">
-                <Periodo valor={periodo === null ? "anio" : String(periodo)} anio={anio} disponibles={disponibles} fullWidth />
-              </div>
+              <CardHeader title="Facturado" subtitle={subtituloPeriodo} />
 
               <div className="h-px bg-separator" />
 

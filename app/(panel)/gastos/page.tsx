@@ -1,11 +1,10 @@
 import { Alert, Badge, Card, CardHeader, ListGroup, ListItem, PageHeader } from "@glinglo/vela-ds";
-import { cargarLibro } from "@/lib/libro";
+import { cargarAniosConDatos, cargarLibro } from "@/lib/libro";
 import { euros, eurosSinCentimos, fechaES, hoyMadrid, mesAnterior, nombreMes, pct, rangoTrimestre, trimestreDe } from "@/lib/fiscal";
 import { nombreCorto } from "@/lib/texto";
 import { COLOR_CATEGORIA, ETIQUETA_CATEGORIA, type CategoriaGasto } from "@/lib/categorias";
 import { proveedoresQueFaltan, suscripciones, type GastoProveedor } from "@/lib/recordatorios";
-import { AccionesCabecera } from "@/components/AccionesCabecera";
-import { Periodo } from "@/components/Periodo";
+import { SelectorPeriodo } from "@/components/SelectorPeriodo";
 import { BloqueResultados } from "@/components/BloqueResultados";
 import { GraficoTipoIva } from "@/components/GraficoTipoIva";
 import { GraficoMes } from "@/components/GraficoMes";
@@ -34,17 +33,17 @@ export default async function Gastos({
 
   const anioCerrado = anio !== anioActual;
   const tHoy = trimestreDe(hoy).t;
-  const disponibles = anioCerrado ? [1, 2, 3, 4] : Array.from({ length: tHoy }, (_, i) => i + 1);
   const trimestreEnCurso = periodo !== null && !anioCerrado && periodo === tHoy;
 
   // Para "Faltan este mes" y "Tus suscripciones": siempre relativos a hoy, no al periodo ni al año
   // de la página. Desde octubre del año pasado, de sobra para los 4 meses que necesita la
   // recurrencia aunque hoy sea enero o febrero.
   const desdeRecientes = `${anioActual - 1}-10-01`;
-  const [libro, borr, gastosRecientes] = await Promise.all([
+  const [libro, borr, gastosRecientes, anios] = await Promise.all([
     cargarLibro(anio),
     db().from("gastos").select("id", { count: "exact", head: true }).eq("estado", "borrador"),
     db().from("gastos").select("proveedor, nif, fecha, estado, base, iva").gte("fecha", desdeRecientes).neq("estado", "descartado"),
+    cargarAniosConDatos(anioActual),
   ]);
   const gastosParaRecurrencia: GastoProveedor[] = (gastosRecientes.data ?? []).map((g) => ({
     proveedor: g.proveedor,
@@ -119,22 +118,19 @@ export default async function Gastos({
   // Meses del periodo, de más reciente a más antiguo (lista).
   const meses = [...new Set(gastos.map((g) => g.fecha.slice(0, 7)))].sort().reverse();
 
+  const etiquetaSelector = periodo === null ? `Año ${anio}` : `${periodo}T ${anio}`;
+  const selector = <SelectorPeriodo anio={anio} periodo={periodo} anios={anios} anioActual={anioActual} tHoy={tHoy} etiqueta={etiquetaSelector} />;
+
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Gastos" subtitle={`En qué se va el dinero en ${anio}`} actions={<AccionesCabecera anio={anio} anioActual={anioActual} />} />
+      <PageHeader title="Gastos" subtitle={`En qué se va el dinero en ${anio}`} actions={<div className="hidden lg:block">{selector}</div>} />
+      <div className="lg:hidden">{selector}</div>
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
         <div className="lg:col-start-1 lg:row-start-1">
           <BloqueResultados>
             <Card className="p-4 lg:p-6 gap-5">
-              <CardHeader
-                title="Gastado"
-                subtitle={subtituloPeriodo}
-                actions={<div className="hidden lg:block"><Periodo valor={periodo === null ? "anio" : String(periodo)} anio={anio} disponibles={disponibles} /></div>}
-              />
-              <div className="lg:hidden">
-                <Periodo valor={periodo === null ? "anio" : String(periodo)} anio={anio} disponibles={disponibles} fullWidth />
-              </div>
+              <CardHeader title="Gastado" subtitle={subtituloPeriodo} />
 
               <div className="h-px bg-separator" />
 
