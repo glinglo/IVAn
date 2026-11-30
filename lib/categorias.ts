@@ -9,6 +9,7 @@ export const CATEGORIAS_GASTO = [
   "formacion",
   "equipos",
   "comidas",
+  "suministros",
   "otros",
 ] as const;
 
@@ -23,6 +24,7 @@ export const ETIQUETA_CATEGORIA: Record<CategoriaGasto, string> = {
   formacion: "Formación",
   equipos: "Equipos",
   comidas: "Comidas",
+  suministros: "Suministros",
   otros: "Otros",
 };
 
@@ -38,5 +40,6 @@ export const COLOR_CATEGORIA: Record<CategoriaGasto, string> = {
   formacion: "var(--color-yellow-500)",
   equipos: "var(--color-gray-600)",
   comidas: "var(--color-green-500)",
+  suministros: "var(--color-blue-700)",
   otros: "var(--color-gray-300)",
 };

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, getAjustes, nums, subirArchivo, type Gasto } from "./db";
 import { extraerGasto, corregirGasto, type GastoExtraido, type LineaIvaExtraida } from "./claude";
 import { tipoCambioBCE } from "./cambio";
-import { clasificarGasto, round2, validarDesglose, hoyMadrid, type LineaIva } from "./fiscal";
+import { clasificarGasto, round2, validarDesglose, hoyMadrid, rangoTrimestre, trimestreDe, type LineaIva } from "./fiscal";
 
 const NUMERICOS: (keyof Gasto)[] = ["base", "iva", "importe_original", "tipo_cambio", "manutencion_limite"];
 
@@ -29,8 +29,10 @@ function ajustarRedondeo(lineas: LineaIva[], base: number, iva: number): LineaIv
 }
 
 /** Convierte lo extraído en la fila del libro: euros, desglose de IVA, tipo de gasto y avisos.
- * Pura salvo por el tipo de cambio, que se pasa ya resuelto (null si la moneda es EUR). */
-export function construirFila(x: GastoExtraido, nifPropio: string, cambio: number | null) {
+ * Pura salvo por el tipo de cambio, que se pasa ya resuelto (null si la moneda es EUR).
+ * `afectacionVivienda` es el % del censo (ajustes.afectacion_vivienda_pct): si lo hay y la
+ * categoría es "suministros", el gasto se marca `uso = "vivienda"`. */
+export function construirFila(x: GastoExtraido, nifPropio: string, cambio: number | null, afectacionVivienda?: number | null) {
   const fecha = x.fecha ?? hoyMadrid();
   const moneda = (x.moneda || "EUR").toUpperCase();
   let base = x.base;
@@ -59,6 +61,7 @@ export function construirFila(x: GastoExtraido, nifPropio: string, cambio: numbe
     desglose = [];
   }
   const notas = [...(x.notas ? [x.notas] : []), ...avisos.map((a) => `⚠️ ${a}`), ...notasSinIva].join(" ") || null;
+  const uso = x.categoria_gasto === "suministros" && afectacionVivienda !== null && afectacionVivienda !== undefined ? "vivienda" : null;
 
   return {
     fecha,
@@ -74,6 +77,7 @@ export function construirFila(x: GastoExtraido, nifPropio: string, cambio: numbe
     importe_original,
     tipo_cambio: cambio,
     desglose,
+    uso,
     a_mi_nombre: aMiNombre,
     categoria: x.categoria_gasto,
     extraccion: { ...x, notas },
@@ -81,11 +85,11 @@ export function construirFila(x: GastoExtraido, nifPropio: string, cambio: numbe
 }
 
 /** Convierte lo extraído en la fila del libro (resuelve el tipo de cambio si hace falta). */
-async function aFila(x: GastoExtraido, nifPropio: string) {
+async function aFila(x: GastoExtraido, nifPropio: string, afectacionVivienda?: number | null) {
   const fecha = x.fecha ?? hoyMadrid();
   const moneda = (x.moneda || "EUR").toUpperCase();
   const cambio = moneda !== "EUR" && x.base !== null ? await tipoCambioBCE(fecha, moneda) : null;
-  return construirFila(x, nifPropio, cambio);
+  return construirFila(x, nifPropio, cambio, afectacionVivienda);
 }
 
 export interface ArchivoLeido {
@@ -94,19 +98,20 @@ export interface ArchivoLeido {
   ext: string;
   extraido: GastoExtraido;
   nifPropio: string;
+  afectacionVivienda: number | null;
 }
 
 /** Lee el archivo con Claude sin guardar nada: así se puede decidir si es un gasto o una factura propia. */
 export async function leerArchivo(archivo: { bytes: Uint8Array; mime: string; ext: string }): Promise<ArchivoLeido> {
   const ajustes = await getAjustes();
   const extraido = await extraerGasto(archivo, ajustes.nif);
-  return { ...archivo, extraido, nifPropio: ajustes.nif };
+  return { ...archivo, extraido, nifPropio: ajustes.nif, afectacionVivienda: ajustes.afectacion_vivienda_pct };
 }
 
 export async function registrarDesdeArchivo(leido: ArchivoLeido): Promise<Gasto> {
   const path = `gastos/${hoyMadrid().slice(0, 7)}/${randomUUID()}.${leido.ext}`;
   await subirArchivo(path, leido.bytes, leido.mime);
-  const fila = await aFila(leido.extraido, leido.nifPropio);
+  const fila = await aFila(leido.extraido, leido.nifPropio, leido.afectacionVivienda);
   const { data, error } = await db()
     .from("gastos")
     .insert({ ...fila, archivo_path: path, estado: "borrador" })
@@ -168,6 +173,53 @@ export async function setUso(id: string, uso: "manutencion" | "atencion_cliente"
   return nums(data as Gasto, NUMERICOS);
 }
 
+/**
+ * El IVA se puede deducir en un periodo posterior mientras no pasen cuatro años (art. 99.Tres
+ * LIVA): si el trimestre de `fecha` ya tiene su 303 presentado, se mueve al primer trimestre del
+ * año sin presentar. `avisoRectificar` cuando ya no queda ninguno libre (habría que rectificar).
+ * Pura: `trimestresPresentados` son los trimestres (1-4) del año de `fecha` con un 303 presentado
+ * (`fecha` no nula en `presentaciones`).
+ */
+export function periodoIvaDeGasto(fecha: string, trimestresPresentados: Set<number>): { periodoIva: string | null; avisoRectificar: boolean } {
+  const { anio, t } = trimestreDe(fecha);
+  if (!trimestresPresentados.has(t)) return { periodoIva: null, avisoRectificar: false };
+  const libre = [1, 2, 3, 4].find((q) => !trimestresPresentados.has(q));
+  if (libre === undefined) return { periodoIva: null, avisoRectificar: true };
+  return { periodoIva: rangoTrimestre(anio, libre).desde, avisoRectificar: false };
+}
+
+/** Versión con base de datos de `periodoIvaDeGasto`: mira qué 303 del año de `fecha` ya están
+ * presentados (con fecha, no solo calculados). */
+export async function calcularPeriodoIva(fecha: string): Promise<{ periodoIva: string | null; avisoRectificar: boolean }> {
+  const { anio } = trimestreDe(fecha);
+  const { data, error } = await db()
+    .from("presentaciones")
+    .select("trimestre")
+    .eq("modelo", "303")
+    .eq("anio", anio)
+    .not("fecha", "is", null);
+  if (error) throw error;
+  const presentados = new Set((data ?? []).map((x) => x.trimestre as number));
+  return periodoIvaDeGasto(fecha, presentados);
+}
+
+/** Al confirmar un gasto: si su IVA se deduce en un trimestre posterior, guarda `periodo_iva`. */
+export async function fijarPeriodoIva(id: string, fecha: string): Promise<{ periodoIva: string | null; avisoRectificar: boolean }> {
+  const r = await calcularPeriodoIva(fecha);
+  if (r.periodoIva) {
+    const { error } = await db().from("gastos").update({ periodo_iva: r.periodoIva }).eq("id", id);
+    if (error) throw error;
+  }
+  return r;
+}
+
+/** Botón «No es de casa (100 %)»: el gasto deja de ser un suministro de la vivienda. */
+export async function quitarUsoVivienda(id: string): Promise<Gasto> {
+  const { data, error } = await db().from("gastos").update({ uso: null }).eq("id", id).select("*").single();
+  if (error) throw error;
+  return nums(data as Gasto, NUMERICOS);
+}
+
 export async function aplicarCorreccion(g: Gasto, texto: string): Promise<Gasto> {
   const t = texto.toLowerCase();
   if (g.uso !== "atencion_cliente" && /\bcliente\b/.test(t) && /(invit|era con|fue con)/.test(t)) {
@@ -181,8 +233,13 @@ export async function aplicarCorreccion(g: Gasto, texto: string): Promise<Gasto>
   }
   const ajustes = await getAjustes();
   const nuevo = await corregirGasto(g.extraccion as GastoExtraido, texto, ajustes.nif);
-  const fila = await aFila(nuevo, ajustes.nif);
-  const filaFinal = g.uso === "atencion_cliente" ? { ...fila, ...sinIvaPorAtencionCliente(fila) } : fila;
+  const fila = await aFila(nuevo, ajustes.nif, ajustes.afectacion_vivienda_pct);
+  // aFila recalcula uso a partir de la categoría: aquí se mantiene lo que ya había dicho Jose
+  // (botones de manutención/atención a cliente, o «No es de casa»), que una corrección de texto no
+  // debe deshacer.
+  const usoPrevio = g.uso === "manutencion" || g.uso === "atencion_cliente" || (g.uso === null && g.categoria === "suministros");
+  const filaConUso = usoPrevio ? { ...fila, uso: g.uso } : fila;
+  const filaFinal = g.uso === "atencion_cliente" ? { ...filaConUso, ...sinIvaPorAtencionCliente(filaConUso) } : filaConUso;
   const { data, error } = await db().from("gastos").update(filaFinal).eq("id", g.id).select("*").single();
   if (error) throw error;
   return nums(data as Gasto, NUMERICOS);

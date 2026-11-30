@@ -9,6 +9,7 @@ const d: DatosCalc = {
   bienes: [],
   pagado130: () => null,
   ivaCompensarInicial: 0,
+  afectacionVivienda: 0,
 };
 
 describe("390 de 2026 con los datos hasta octubre", () => {
