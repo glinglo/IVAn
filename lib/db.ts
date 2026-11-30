@@ -29,6 +29,8 @@ export interface Ajustes {
   iva_compensar_inicial: number;
   /** Modo paralelo: hasta esta fecha (YYYY-MM-DD) se emite en otro programa y aquí solo se registra. */
   emitir_desde: string | null;
+  /** % de la vivienda afecta a la actividad (censo 036). Null = no trabaja en casa. */
+  afectacion_vivienda_pct: number | null;
 }
 
 export interface Cliente {
@@ -81,8 +83,9 @@ export interface Gasto {
   importe_original: number | null;
   tipo_cambio: number | null;
   desglose: LineaIva[];
-  uso: "manutencion" | "atencion_cliente" | null;
+  uso: "manutencion" | "atencion_cliente" | "vivienda" | null;
   manutencion_limite: number | null;
+  periodo_iva: string | null;
   a_mi_nombre: boolean | null;
   categoria: CategoriaGasto | null;
   archivo_path: string | null;

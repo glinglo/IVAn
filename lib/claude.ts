@@ -95,7 +95,9 @@ const esquemaGasto = {
     categoria_gasto: {
       type: "string",
       enum: [...CATEGORIAS_GASTO],
-      description: "Categoría del gasto según lo que se compra",
+      description:
+        "Categoría del gasto según lo que se compra. 'suministros': suministros de la vivienda u oficina: " +
+        "electricidad, agua, gas, telefonía fija o móvil e internet.",
     },
     moneda: { type: "string", description: "ISO 4217 (EUR, USD…)" },
     base: { type: ["number", "null"], description: "Base imponible (sin impuestos) en la moneda de la factura" },

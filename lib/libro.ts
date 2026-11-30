@@ -39,6 +39,7 @@ export interface GastoLista {
   desglose: GastoCalc["desglose"];
   uso: GastoCalc["uso"];
   manutencion_limite: number | null;
+  periodo_iva: string | null;
   archivo_path: string | null;
   categoria: CategoriaGasto | null;
 }
@@ -86,7 +87,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
       .order("fecha", { ascending: false }),
     db()
       .from("gastos")
-      .select("id, fecha, proveedor, pais, nif, numero_factura, concepto, tipo, base, iva, desglose, uso, manutencion_limite, archivo_path, categoria")
+      .select("id, fecha, proveedor, pais, nif, numero_factura, concepto, tipo, base, iva, desglose, uso, manutencion_limite, periodo_iva, archivo_path, categoria")
       .eq("estado", "confirmado")
       .gte("fecha", desde)
       .lte("fecha", hasta)
@@ -95,7 +96,21 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     db().from("bienes_inversion").select("fecha_compra, fecha_aproximada, base, pct_anual, subvencion"),
     db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha").eq("anio", anio),
   ]);
-  for (const r of [f, g, c, p]) if (r.error) throw r.error;
+  for (const r of [f, c, p]) if (r.error) throw r.error;
+  // Si falta la columna periodo_iva (migración 011 sin aplicar), vuelve a pedir sin ella: igual que
+  // con subvencion de los bienes, que no rompa el panel por una columna que de momento no usa nadie.
+  let gastosData: GastoLista[] | null = g.data as GastoLista[] | null;
+  if (g.error) {
+    const retry = await db()
+      .from("gastos")
+      .select("id, fecha, proveedor, pais, nif, numero_factura, concepto, tipo, base, iva, desglose, uso, manutencion_limite, archivo_path, categoria")
+      .eq("estado", "confirmado")
+      .gte("fecha", desde)
+      .lte("fecha", hasta)
+      .order("fecha", { ascending: false });
+    if (retry.error) throw retry.error;
+    gastosData = (retry.data as Omit<GastoLista, "periodo_iva">[]).map((x) => ({ ...x, periodo_iva: null }));
+  }
   // Si falta la columna subvencion (migración 009 sin aplicar), vuelve a pedir sin ella: que no
   // rompa todo el panel por un dato que de momento solo usa un bien.
   let bienesData: { fecha_compra: string; fecha_aproximada: boolean; base: number; pct_anual: number; subvencion?: number }[] | null = b.data;
@@ -114,7 +129,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     nif_cliente: clientes?.nif ?? null,
     pais_cliente: clientes?.pais ?? "?",
   }));
-  const gastos = ((g.data ?? []) as GastoLista[]).map((x) => nums(x, ["base", "iva", "manutencion_limite"]));
+  const gastos = ((gastosData ?? []) as GastoLista[]).map((x) => nums(x, ["base", "iva", "manutencion_limite"]));
   const cuotas = new Map((c.data ?? []).map((r) => [String(r.mes).slice(0, 7), Number(r.importe)]));
   const bienes = (bienesData ?? []).map((x) => ({
     fecha_compra: x.fecha_compra as string,
@@ -140,6 +155,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     bienes,
     pagado130: (a, t) => presentaciones.find((x) => x.modelo === "130" && x.anio === a && x.trimestre === t)?.importe ?? null,
     ivaCompensarInicial: Number(ajustes.iva_compensar_inicial ?? 0),
+    afectacionVivienda: Number(ajustes.afectacion_vivienda_pct ?? 0),
   };
   return {
     anio,

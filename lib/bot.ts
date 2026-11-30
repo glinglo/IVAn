@@ -2,10 +2,10 @@ import { Bot, BotError, InlineKeyboard, InputFile, type Context } from "grammy";
 import type { Update } from "grammy/types";
 import { env } from "./env";
 import { db, descargarArchivo, getAjustes, getClientes, type Cliente, type Factura, type Gasto } from "./db";
-import { euros, fechaES, hoyMadrid, round2, tipoClientePorPais, validarDesglose } from "./fiscal";
+import { euros, fechaES, hoyMadrid, pct, round2, tipoClientePorPais, trimestreDe, validarDesglose } from "./fiscal";
 import {
-  aplicarCorreccion, buscarDuplicado, gastoPorMensaje, gastosDelTrimestre, getGasto,
-  leerArchivo, registrarDesdeArchivo, setEstado, setMensaje, setUso,
+  aplicarCorreccion, buscarDuplicado, calcularPeriodoIva, fijarPeriodoIva, gastoPorMensaje, gastosDelTrimestre,
+  getGasto, leerArchivo, quitarUsoVivienda, registrarDesdeArchivo, setEstado, setMensaje, setUso,
 } from "./gastos";
 import { cargarLibro } from "./libro";
 import { limitesRestauracion } from "./calculo";
@@ -87,6 +87,25 @@ async function textoGasto(g: Gasto, duplicado: Gasto | null): Promise<string> {
       if (g.base !== null && g.base > disponibleAtenciones) l.push("⚠️ Este gasto se pasa del 1 % de atenciones a clientes del año: lo que sobra no cuenta en el 130.");
     }
   }
+  if (g.uso === "vivienda" || g.categoria === "suministros") {
+    const afectacion = (await getAjustes()).afectacion_vivienda_pct;
+    if (g.uso === "vivienda" && g.base !== null && afectacion !== null) {
+      // 0,3 × afectación en coma flotante da 6,0449999...: se calcula en céntimos de punto para
+      // que 20,15 % dé 6,05 % y no 6,04 %.
+      const irpfPct = Math.round(Math.round(afectacion * 100) * 0.3) / 100;
+      const baseIrpf = round2(g.base * 0.3 * (afectacion / 100));
+      const ivaDeducible = round2(g.iva * (afectacion / 100));
+      l.push(`🏠 Suministro de casa: cuenta el ${pct(irpfPct, 2)} en el IRPF (${euros(baseIrpf)}) y se deduce el ${pct(afectacion, 2)} del IVA (${euros(ivaDeducible)}).`);
+    } else if (afectacion === null) {
+      l.push("🏠 Parece un suministro de casa, pero no tengo el % de tu vivienda: ponlo con /ajustes vivienda: 20,15");
+    }
+  }
+  if (g.fecha) {
+    const { periodoIva, avisoRectificar } = await calcularPeriodoIva(g.fecha);
+    const tOrigen = trimestreDe(g.fecha).t;
+    if (periodoIva) l.push(`📅 El ${tOrigen}T ya está presentado: su IVA entra en el 303 del ${trimestreDe(periodoIva).t}T.`);
+    else if (avisoRectificar) l.push(`⚠️ El ${tOrigen}T ya está presentado: habría que rectificar.`);
+  }
   const x = g.extraccion as { es_factura?: boolean; notas?: string | null } | null;
   if (x && x.es_factura === false) l.push("⚠️ Parece un ticket o recibo, no una factura: pide la factura completa.");
   if (g.a_mi_nombre === false) l.push("⚠️ No veo tu NIF en la factura. Ponlo en los datos de facturación del proveedor para las próximas.");
@@ -105,8 +124,15 @@ const tecladoRestaurante = (id: string) =>
     .text("🤝 Invité a un cliente", `g:uso:cliente:${id}`).row()
     .text("🏠 Era personal", `g:uso:personal:${id}`);
 
-/** Si es un restaurante y Jose aún no ha dicho para qué fue, no hay ✅ Guardar: primero elige. */
-const teclado = (g: Gasto) => (esRestaurante(g) && !g.uso ? tecladoRestaurante(g.id) : tecladoGasto(g.id));
+const tecladoSuministro = (id: string) => tecladoGasto(id).row().text("🏠 No es de casa (100 %)", `g:uso:no_vivienda:${id}`);
+
+/** Si es un restaurante y Jose aún no ha dicho para qué fue, no hay ✅ Guardar: primero elige. Si es
+ * un suministro marcado como vivienda, se añade el botón para decir que no es de casa. */
+const teclado = (g: Gasto) => {
+  if (esRestaurante(g) && !g.uso) return tecladoRestaurante(g.id);
+  if (g.uso === "vivienda") return tecladoSuministro(g.id);
+  return tecladoGasto(g.id);
+};
 
 function textoPregunta(g: Gasto, pistas: ReturnType<typeof pistasDePropia>): string {
   const l: string[] = ["🤔 ¿Esta factura es tuya o es un gasto?"];
@@ -325,6 +351,16 @@ function crearBot(): Bot {
     await ctx.editMessageText(await textoGasto(nuevo, dup), { reply_markup: teclado(nuevo) });
   });
 
+  b.callbackQuery(/^g:uso:no_vivienda:(.+)$/, async (ctx) => {
+    const [, id] = ctx.match!;
+    const g = await getGasto(id);
+    if (!g || g.estado !== "borrador") return ctx.answerCallbackQuery("Ya estaba resuelto");
+    const nuevo = await quitarUsoVivienda(id);
+    await ctx.answerCallbackQuery();
+    const dup = await buscarDuplicado(nuevo);
+    await ctx.editMessageText(await textoGasto(nuevo, dup), { reply_markup: teclado(nuevo) });
+  });
+
   b.callbackQuery(/^g:(ok|no):(.+)$/, async (ctx) => {
     const [, accion, id] = ctx.match!;
     const g = await getGasto(id);
@@ -334,6 +370,7 @@ function crearBot(): Bot {
         return ctx.answerCallbackQuery({ text: "Falta la fecha o la base: corrígelo respondiendo al mensaje", show_alert: true });
       }
       await setEstado(id, "confirmado");
+      await fijarPeriodoIva(id, g.fecha);
       await ctx.answerCallbackQuery("Guardado");
       await ctx.editMessageText(`✅ Guardado: ${g.proveedor} · ${euros(g.base)} · ${fechaES(g.fecha)} · ${g.tipo}`);
     } else {
@@ -508,16 +545,17 @@ function crearBot(): Bot {
   });
 
   b.command("ajustes", async (ctx) => {
-    const m = (ctx.match ?? "").match(/^(iban|email|telefono|teléfono|direccion|dirección|emitir_desde)\s*:\s*(.+)$/i);
+    const m = (ctx.match ?? "").match(/^(iban|email|telefono|teléfono|direccion|dirección|emitir_desde|vivienda)\s*:\s*(.+)$/i);
     if (!m) {
       const a = await getAjustes();
       const emision = modoParalelo(a)
         ? `Modo paralelo: hasta el ${fechaES(a.emitir_desde!)} las facturas se hacen en Selfconta y aquí se registran.`
         : "Las facturas las emite IVAn.";
+      const vivienda = a.afectacion_vivienda_pct !== null ? `${pct(a.afectacion_vivienda_pct, 2)} afecta a la actividad` : "sin declarar";
       return ctx.reply(
         `${a.nombre} · ${a.nif}\n${a.direccion}\n${a.email ?? ""} ${a.telefono ?? ""}\nIBAN: ${a.iban ?? "⚠️ sin IBAN"}\n` +
-          `Última factura: ${a.serie}${String(a.ultimo_numero).padStart(a.digitos_numero, "0")}\n${emision}\n\n` +
-          "Para cambiar: /ajustes iban: ES00 0000 ... · /ajustes emitir_desde: 2027-01-01 (o «ninguno»)",
+          `Última factura: ${a.serie}${String(a.ultimo_numero).padStart(a.digitos_numero, "0")}\n${emision}\nVivienda: ${vivienda}\n\n` +
+          "Para cambiar: /ajustes iban: ES00 0000 ... · /ajustes emitir_desde: 2027-01-01 (o «ninguno») · /ajustes vivienda: 20,15 (o «ninguno»)",
       );
     }
     if (m[1].toLowerCase() === "emitir_desde") {
@@ -527,6 +565,19 @@ function crearBot(): Bot {
       const { error } = await db().from("ajustes").update({ emitir_desde: fecha }).eq("id", 1);
       if (error) throw error;
       return ctx.reply(fecha ? `✅ Modo paralelo hasta el ${fechaES(fecha)}.` : "✅ Desde ahora las facturas las emite IVAn.");
+    }
+    if (m[1].toLowerCase() === "vivienda") {
+      const v = m[2].trim().toLowerCase();
+      if (v === "ninguno") {
+        const { error } = await db().from("ajustes").update({ afectacion_vivienda_pct: null }).eq("id", 1);
+        if (error) throw error;
+        return ctx.reply("✅ Vivienda: sin declarar.");
+      }
+      const afectacion = Number(v.replace(",", "."));
+      if (!Number.isFinite(afectacion) || afectacion <= 0 || afectacion > 100) return ctx.reply("Formato: /ajustes vivienda: 20,15 (o «ninguno»)");
+      const { error } = await db().from("ajustes").update({ afectacion_vivienda_pct: afectacion }).eq("id", 1);
+      if (error) throw error;
+      return ctx.reply(`✅ Vivienda: ${pct(afectacion, 2)} afecta a la actividad.`);
     }
     const campo = m[1].toLowerCase().replace("é", "e").replace("ó", "o");
     const valor = campo === "iban" ? m[2].replace(/\s+/g, " ").trim().toUpperCase() : m[2].trim();

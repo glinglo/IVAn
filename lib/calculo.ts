@@ -24,10 +24,16 @@ export interface GastoCalc {
   pais?: string | null;
   /** Una línea por tipo de IVA, tal como lo puso la factura. Vacío = gasto antiguo sin desglose. */
   desglose?: LineaIva[];
-  /** Restaurantes y hostelería: para qué fue, si Jose lo ha dicho (botón del bot). */
-  uso?: "manutencion" | "atencion_cliente" | null;
+  /** Restaurantes y hostelería (para qué fue) o suministro de la vivienda habitual. */
+  uso?: "manutencion" | "atencion_cliente" | "vivienda" | null;
   /** Límite diario de manutención que aplica a este gasto (26,67 / 48,08 / 53,34 / 91,35 €). */
   manutencion_limite?: number | null;
+  /** Primer día del trimestre en que se deduce el IVA, si no es el de `fecha` (trimestre ya
+   * presentado): null = el de `fecha`. No afecta al IRPF, que sigue contando por `fecha`. */
+  periodo_iva?: string | null;
+  /** 30 % de la proporción de superficie afecta × `base`, para los gastos `uso === "vivienda"`.
+   * Lo pone `gastosAjustados`; no viene de la base de datos. */
+  baseIrpf?: number;
 }
 
 export interface BienCalc {
@@ -47,6 +53,8 @@ export interface DatosCalc {
   /** Importe realmente ingresado en el 130 de cada trimestre, si se conoce */
   pagado130: (anio: number, t: number) => number | null;
   ivaCompensarInicial: number;
+  /** % de la vivienda afecta a la actividad (censo 036). 0 si no trabaja en casa. */
+  afectacionVivienda: number;
 }
 
 export const PCT_DIFICIL_JUSTIFICACION = 0.05;
@@ -162,6 +170,34 @@ export function limitesRestauracion(
   };
 }
 
+// ---------- Suministros de la vivienda habitual ----------
+
+/**
+ * Aplica `limitesRestauracion` y, además, a los gastos `uso === "vivienda"` (luz, agua, gas,
+ * teléfono, internet): en la vista de IVA, `base`, `iva` y el desglose × `afectacionVivienda`
+ * (criterio del Supremo, 2025: proporción de superficie afecta, sin el 30 %); en IRPF (`baseIrpf`),
+ * `base` × 0,30 × `afectacionVivienda` (art. 30.2.5ª.b LIRPF). Con afectación 0 (no hay % en
+ * ajustes), el gasto no cuenta en ninguna de las dos. Pura.
+ */
+export function gastosAjustados(
+  d: DatosCalc,
+  hasta: string,
+): { gastos: GastoCalc[]; limite1pctAtenciones: number; disponibleAtenciones: number } {
+  const previo = limitesRestauracion(d, hasta);
+  const afectacion = d.afectacionVivienda / 100;
+  const gastos = previo.gastos.map((g) => {
+    if (g.uso !== "vivienda") return g;
+    if (afectacion <= 0) return { ...g, base: 0, iva: 0, desglose: [], baseIrpf: 0 };
+    const baseIrpf = round2(g.base * 0.3 * afectacion);
+    if (g.desglose?.length) {
+      const desglose = g.desglose.map((l) => ({ pct: l.pct, base: round2(l.base * afectacion), cuota: round2(l.cuota * afectacion) }));
+      return { ...g, base: suma(desglose, (l) => l.base), iva: suma(desglose, (l) => l.cuota), desglose, baseIrpf };
+    }
+    return { ...g, base: round2(g.base * afectacion), iva: round2(g.iva * afectacion), baseIrpf };
+  });
+  return { ...previo, gastos };
+}
+
 // ---------- P&L (rendimiento de la actividad) ----------
 
 export interface PyG {
@@ -185,10 +221,10 @@ export interface PyG {
 export function pyg(d: DatosCalc, hasta: string): PyG {
   const desde = `${hasta.slice(0, 4)}-01-01`;
   const fs = d.facturas.filter((f) => enRango(f.fecha, desde, hasta));
-  const gs = limitesRestauracion(d, hasta).gastos.filter((g) => enRango(g.fecha, desde, hasta));
+  const gs = gastosAjustados(d, hasta).gastos.filter((g) => enRango(g.fecha, desde, hasta));
   const ingresos = suma(fs, (f) => f.base);
   const subvenciones = subvencionesDelAnio(d.bienes, hasta);
-  const gastosFacturas = suma(gs, (g) => g.base);
+  const gastosFacturas = suma(gs, (g) => g.baseIrpf ?? g.base);
   const seguridadSocial = round2(meses(desde, hasta).reduce((s, m) => s + d.cuotaMes(m), 0));
   const amortizaciones = amortizacionDelAnio(d.bienes, hasta);
   const diferencia = round2(ingresos + subvenciones - gastosFacturas - seguridadSocial - amortizaciones);
@@ -281,7 +317,7 @@ export interface Modelo303 {
 export function modelo303(d: DatosCalc, anio: number, t: number): Modelo303 {
   const { desde, hasta } = rangoTrimestre(anio, t);
   const fs = d.facturas.filter((f) => enRango(f.fecha, desde, hasta));
-  const gs = limitesRestauracion(d, hasta).gastos.filter((g) => enRango(g.fecha, desde, hasta));
+  const gs = gastosAjustados(d, hasta).gastos.filter((g) => enRango(g.periodo_iva ?? g.fecha, desde, hasta));
   const isp = (tipo: GastoCalc["tipo"]) => gs.filter((g) => g.tipo === tipo);
 
   const nacionales = fs.filter((f) => f.tipo === "nacional");
@@ -416,7 +452,7 @@ export function modelo390(d: DatosCalc, anio: number, ultimo: "compensar" | "dev
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
   const fs = d.facturas.filter((f) => enRango(f.fecha, desde, hasta));
-  const gs = limitesRestauracion(d, hasta).gastos.filter((g) => enRango(g.fecha, desde, hasta));
+  const gs = gastosAjustados(d, hasta).gastos.filter((g) => enRango(g.periodo_iva ?? g.fecha, desde, hasta));
   const ts = [1, 2, 3, 4].map((t) => modelo303(d, anio, t));
   const de = (tipo: GastoCalc["tipo"]) => gs.filter((g) => g.tipo === tipo);
 

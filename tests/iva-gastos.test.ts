@@ -13,6 +13,7 @@ const datos = (gastos: GastoCalc[], facturadoAnio = 30000): DatosCalc => ({
   bienes: [],
   pagado130: () => null,
   ivaCompensarInicial: 0,
+  afectacionVivienda: 0,
 });
 
 const extraido = (p: Partial<GastoExtraido>): GastoExtraido => ({

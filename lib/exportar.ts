@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { cargarLibro, resumenTrimestre } from "./libro";
 import { modelo390, pyg } from "./calculo";
-import { rangoTrimestre } from "./fiscal";
+import { pct, rangoTrimestre } from "./fiscal";
 
 const EUR = '#,##0.00 "€"';
 
@@ -41,8 +41,20 @@ export async function exportarXlsx(anio: number): Promise<ArrayBuffer> {
     { header: "Tipo IVA", key: "tipo", width: 16 },
     { header: "Base", key: "base", width: 12, eur: true },
     { header: "IVA soportado", key: "iva", width: 13, eur: true },
+    { header: "Uso", key: "usoTexto", width: 16 },
+    { header: "Periodo IVA", key: "periodoIvaTexto", width: 12 },
   ]);
-  [...libro.gastos].reverse().forEach((g) => gastos.addRow({ ...g, fecha: new Date(g.fecha) }));
+  const USO_TEXTO: Record<string, string> = { manutencion: "Manutención", atencion_cliente: "Cliente" };
+  [...libro.gastos].reverse().forEach((g) => {
+    const usoTexto =
+      g.uso === "vivienda"
+        ? `Casa ${pct(libro.ajustes.afectacion_vivienda_pct ?? 0, 2)}`
+        : g.uso
+          ? USO_TEXTO[g.uso] ?? g.uso
+          : "";
+    const periodoIvaTexto = g.periodo_iva && g.periodo_iva !== g.fecha ? g.periodo_iva : "";
+    gastos.addRow({ ...g, fecha: new Date(g.fecha), usoTexto, periodoIvaTexto });
+  });
 
   const tri = hoja(wb, "Trimestres", [
     { header: "Casilla", key: "casilla", width: 46 },

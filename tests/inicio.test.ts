@@ -12,6 +12,7 @@ const datosCalc = (cuota = 452): DatosCalc => ({
   bienes: [{ fecha_compra: "2025-01-01", base: 2399.08, pct_anual: 26 }],
   pagado130: () => null,
   ivaCompensarInicial: 0,
+  afectacionVivienda: 0,
 });
 
 const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
@@ -27,6 +28,7 @@ const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
   cuota_autonomo_mensual: 452,
   iva_compensar_inicial: 0,
   emitir_desde: null,
+  afectacion_vivienda_pct: null,
   ...over,
 });
 
@@ -101,7 +103,7 @@ describe("salud", () => {
       facturas: [
         { id: "1", numero: "1", fecha: "2026-01-10", cliente: "Acme", nif_cliente: null, pais_cliente: "ES", concepto: "x", base: 1000, iva_pct: 21, iva: 210, retencion_pct: 0, retencion: 0, total: 1210, tipo: "nacional", origen: "ivan", pdf_path: null },
       ],
-      datos: { facturas: [{ fecha: "2026-01-10", base: 1000, iva_pct: 21, iva: 210, retencion: 0, tipo: "nacional", cliente: "Acme" }], gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0 },
+      datos: { facturas: [{ fecha: "2026-01-10", base: 1000, iva_pct: 21, iva: 210, retencion: 0, tipo: "nacional", cliente: "Acme" }], gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0, afectacionVivienda: 0 },
     });
     const p = pyg(l.datos, "2026-01-31");
     // Rendimiento neto / ingresos = 50% exacto solo si gastos+difícil = 500. Dificil justif = min(500*0.05,2000)=25 -> neto=975/1000. Ajustamos vía margen directo.
@@ -112,7 +114,7 @@ describe("salud", () => {
   });
 
   it("con ingresos 0 no divide por cero", () => {
-    const l = libro({ facturas: [], datos: { facturas: [], gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0 } });
+    const l = libro({ facturas: [], datos: { facturas: [], gastos: [], cuotaMes: () => 0, bienes: [], pagado130: () => null, ivaCompensarInicial: 0, afectacionVivienda: 0 } });
     const p = pyg(l.datos, "2026-01-31");
     const indicadores = salud(l, p);
     expect(indicadores.every((i) => i.valor === null && i.estado === "bien")).toBe(true);
@@ -126,6 +128,7 @@ describe("salud", () => {
       bienes: [],
       pagado130: () => null,
       ivaCompensarInicial: 0,
+      afectacionVivienda: 0,
     };
     // dificilJustificacion = min(1000*0.05,2000) = 50 -> rendimientoNeto = 950, margen 95% (no 50).
     // Para fijar el margen en 50% exacto hace falta anular la difícil justificación con un gasto que lo compense.
