@@ -197,6 +197,21 @@ Maqueta: `MenuMovil.html` y la cabecera de `InicioMovil4.html`.
 
 ---
 
+### G.2.1 · Retoques tras la revisión de Jose (30/11/2026) — Aprobado
+
+Jose lo vio en un móvil de 390 px (vista previa del PR #30). En la misma rama `plan/panel-v4-g2`:
+
+1. **Más aire debajo de la cabecera.** «Hola, Jose» queda pegado a la cabecera. La cabecera móvil deja **24 px** de separación con el contenido (`mb-6` en el `<header>`, o el equivalente en el layout). En escritorio no cambia nada.
+2. **El menú no ocupa todo el ancho y se anima.** Depende de **Vela 0.10.0** (plan `docs/planes/2026-11-30-vela-0-10-0.md` en `glinglo/vela-ds`: `Sheet size="sm"` de 360 px, como mucho el 85 % del ancho, y animación de entrada y salida). Cuando esté publicada:
+   - `@glinglo/vela-ds` a `0.10.0` en `package.json` (y `npm install`).
+   - En `CabeceraMovil`, `<Sheet … side="right" size="sm">`. Se ve la página a la izquierda con el fondo oscurecido.
+   - Si Vela 0.10.0 aún no está publicada cuando se ejecute esto, hacer los puntos 1, 3, 4 y 5 y dejar el 2 apuntado en las notas.
+3. **Colores de Vela, no a mano.** Cambiar los hexadecimales de `CabeceraMovil` (`#F5EFFF`, `#5D4E7F`, `#1E293B`, `#94A3B8`, `#E2E8F0`, `#EAB308`, `#B91C1C`) por los tokens de Vela con el lila de IVAn: activo como en la barra lateral (`bg-nav-active` / `text-nav-item-active`), texto `text-primary` / `text-secondary`, separadores con el borde de Vela, el punto con el amarillo de «pendiente» y «Cerrar sesión» con el rojo de peligro. Si algún token no existe, apuntarlo en las notas en vez de inventarlo.
+4. **Separación entre la tarjeta de aviso y la franja «Por hacer»** (`components/AvisosInicio.tsx`): hoy van pegadas (son hermanas dentro de un fragmento). Envolverlas en un contenedor con `gap` de 12 px (`flex flex-col gap-3`).
+5. **Zona segura de iOS:** la cabecera móvil respeta `env(safe-area-inset-top)` por si el panel se abre como app guardada en la pantalla de inicio.
+
+**Comprueba (390 px):** hay aire entre la cabecera y «Hola, Jose»; el menú deja ver un trozo de la página, entra y sale deslizando desde la derecha (sin animación con «reducir movimiento»); la tarjeta amarilla y la franja lila están separadas; los colores siguen siendo los mismos que ahora a simple vista. En 1440 px, nada cambia.
+
 ## Fase G.3 · Inicio v4
 
 Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
