@@ -31,6 +31,7 @@ const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
   iva_compensar_inicial: 0,
   emitir_desde: null,
   afectacion_vivienda_pct: null,
+  objetivo_neto_mensual: null,
   ...over,
 });
 

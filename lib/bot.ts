@@ -2,7 +2,7 @@ import { Bot, BotError, InlineKeyboard, InputFile, type Context } from "grammy";
 import type { Update } from "grammy/types";
 import { env } from "./env";
 import { db, descargarArchivo, getAjustes, getClientes, type Cliente, type Factura, type Gasto } from "./db";
-import { euros, fechaES, hoyMadrid, pct, round2, tipoClientePorPais, trimestreDe, validarDesglose } from "./fiscal";
+import { euros, eurosSinCentimos, fechaES, hoyMadrid, pct, round2, tipoClientePorPais, trimestreDe, validarDesglose } from "./fiscal";
 import {
   aplicarCorreccion, buscarDuplicado, calcularPeriodoIva, fijarPeriodoIva, gastoPorMensaje, gastosDelTrimestre,
   getGasto, leerArchivo, quitarUsoVivienda, registrarDesdeArchivo, setEstado, setMensaje, setUso,
@@ -545,17 +545,18 @@ function crearBot(): Bot {
   });
 
   b.command("ajustes", async (ctx) => {
-    const m = (ctx.match ?? "").match(/^(iban|email|telefono|teléfono|direccion|dirección|emitir_desde|vivienda)\s*:\s*(.+)$/i);
+    const m = (ctx.match ?? "").match(/^(iban|email|telefono|teléfono|direccion|dirección|emitir_desde|vivienda|objetivo)\s*:\s*(.+)$/i);
     if (!m) {
       const a = await getAjustes();
       const emision = modoParalelo(a)
         ? `Modo paralelo: hasta el ${fechaES(a.emitir_desde!)} las facturas se hacen en Selfconta y aquí se registran.`
         : "Las facturas las emite IVAn.";
       const vivienda = a.afectacion_vivienda_pct !== null ? `${pct(a.afectacion_vivienda_pct, 2)} afecta a la actividad` : "sin declarar";
+      const objetivo = a.objetivo_neto_mensual !== null ? `${eurosSinCentimos(a.objetivo_neto_mensual)} al mes` : "sin objetivo";
       return ctx.reply(
         `${a.nombre} · ${a.nif}\n${a.direccion}\n${a.email ?? ""} ${a.telefono ?? ""}\nIBAN: ${a.iban ?? "⚠️ sin IBAN"}\n` +
-          `Última factura: ${a.serie}${String(a.ultimo_numero).padStart(a.digitos_numero, "0")}\n${emision}\nVivienda: ${vivienda}\n\n` +
-          "Para cambiar: /ajustes iban: ES00 0000 ... · /ajustes emitir_desde: 2027-01-01 (o «ninguno») · /ajustes vivienda: 20,15 (o «ninguno»)",
+          `Última factura: ${a.serie}${String(a.ultimo_numero).padStart(a.digitos_numero, "0")}\n${emision}\nVivienda: ${vivienda}\nObjetivo: ${objetivo}\n\n` +
+          "Para cambiar: /ajustes iban: ES00 0000 ... · /ajustes emitir_desde: 2027-01-01 (o «ninguno») · /ajustes vivienda: 20,15 (o «ninguno») · /ajustes objetivo: 3000 (o «ninguno»)",
       );
     }
     if (m[1].toLowerCase() === "emitir_desde") {
@@ -578,6 +579,19 @@ function crearBot(): Bot {
       const { error } = await db().from("ajustes").update({ afectacion_vivienda_pct: afectacion }).eq("id", 1);
       if (error) throw error;
       return ctx.reply(`✅ Vivienda: ${pct(afectacion, 2)} afecta a la actividad.`);
+    }
+    if (m[1].toLowerCase() === "objetivo") {
+      const v = m[2].trim().toLowerCase();
+      if (v === "ninguno") {
+        const { error } = await db().from("ajustes").update({ objetivo_neto_mensual: null }).eq("id", 1);
+        if (error) throw error;
+        return ctx.reply("✅ Objetivo: ninguno.");
+      }
+      const objetivo = Number(v.replace(/[.\s€]/g, "").replace(",", "."));
+      if (!Number.isFinite(objetivo) || objetivo <= 0) return ctx.reply("Formato: /ajustes objetivo: 3000 (o «ninguno»)");
+      const { error } = await db().from("ajustes").update({ objetivo_neto_mensual: objetivo }).eq("id", 1);
+      if (error) throw error;
+      return ctx.reply(`✅ Objetivo: ${eurosSinCentimos(objetivo)} limpios al mes.`);
     }
     const campo = m[1].toLowerCase().replace("é", "e").replace("ó", "o");
     const valor = campo === "iban" ? m[2].replace(/\s+/g, " ").trim().toUpperCase() : m[2].trim();

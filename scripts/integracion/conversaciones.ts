@@ -635,6 +635,24 @@ async function main() {
     assert.match(ultimoTexto(), /Vivienda: 20,15 %/);
   });
 
+  await caso("/ajustes objetivo: 3000 guarda el objetivo mensual", async () => {
+    await mensaje("/ajustes objetivo: 3000");
+    assert.match(ultimoTexto(), /Objetivo: 3\.000/);
+    await mensaje("/ajustes");
+    assert.match(ultimoTexto(), /Objetivo: 3\.000.€ al mes/);
+    const a = (await db().from("ajustes").select("objetivo_neto_mensual").eq("id", 1).single()).data!;
+    assert.equal(Number(a.objetivo_neto_mensual), 3000);
+  });
+
+  await caso("/ajustes objetivo: ninguno lo borra", async () => {
+    await mensaje("/ajustes objetivo: ninguno");
+    assert.match(ultimoTexto(), /Objetivo: ninguno/);
+    await mensaje("/ajustes");
+    assert.match(ultimoTexto(), /Objetivo: sin objetivo/);
+    const a = (await db().from("ajustes").select("objetivo_neto_mensual").eq("id", 1).single()).data!;
+    assert.equal(a.objetivo_neto_mensual, null);
+  });
+
   const facturaLuz = {
     es_factura: true, proveedor: "Endesa", nif_proveedor: "A81948077", pais: "ES", numero_factura: "E-100",
     fecha: "2026-11-15", concepto: "electricidad", categoria: "otro" as const, categoria_gasto: "suministros" as const, moneda: "EUR",
