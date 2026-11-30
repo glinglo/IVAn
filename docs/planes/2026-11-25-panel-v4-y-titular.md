@@ -197,6 +197,21 @@ Maqueta: `MenuMovil.html` y la cabecera de `InicioMovil4.html`.
 
 ---
 
+### G.2.1 · Retoques tras la revisión de Jose (30/11/2026) — Aprobado
+
+Jose lo vio en un móvil de 390 px (vista previa del PR #30). En la misma rama `plan/panel-v4-g2`:
+
+1. **Más aire debajo de la cabecera.** «Hola, Jose» queda pegado a la cabecera. La cabecera móvil deja **24 px** de separación con el contenido (`mb-6` en el `<header>`, o el equivalente en el layout). En escritorio no cambia nada.
+2. **El menú no ocupa todo el ancho y se anima.** Depende de **Vela 0.10.0** (plan `docs/planes/2026-11-30-vela-0-10-0.md` en `glinglo/vela-ds`: `Sheet size="sm"` de 360 px, como mucho el 85 % del ancho, y animación de entrada y salida). Cuando esté publicada:
+   - `@glinglo/vela-ds` a `0.10.0` en `package.json` (y `npm install`).
+   - En `CabeceraMovil`, `<Sheet … side="right" size="sm">`. Se ve la página a la izquierda con el fondo oscurecido.
+   - Si Vela 0.10.0 aún no está publicada cuando se ejecute esto, hacer los puntos 1, 3, 4 y 5 y dejar el 2 apuntado en las notas.
+3. **Colores de Vela, no a mano.** Cambiar los hexadecimales de `CabeceraMovil` (`#F5EFFF`, `#5D4E7F`, `#1E293B`, `#94A3B8`, `#E2E8F0`, `#EAB308`, `#B91C1C`) por los tokens de Vela con el lila de IVAn: activo como en la barra lateral (`bg-nav-active` / `text-nav-item-active`), texto `text-primary` / `text-secondary`, separadores con el borde de Vela, el punto con el amarillo de «pendiente» y «Cerrar sesión» con el rojo de peligro. Si algún token no existe, apuntarlo en las notas en vez de inventarlo.
+4. **Separación entre la tarjeta de aviso y la franja «Por hacer»** (`components/AvisosInicio.tsx`): hoy van pegadas (son hermanas dentro de un fragmento). Envolverlas en un contenedor con `gap` de 12 px (`flex flex-col gap-3`).
+5. **Zona segura de iOS:** la cabecera móvil respeta `env(safe-area-inset-top)` por si el panel se abre como app guardada en la pantalla de inicio.
+
+**Comprueba (390 px):** hay aire entre la cabecera y «Hola, Jose»; el menú deja ver un trozo de la página, entra y sale deslizando desde la derecha (sin animación con «reducir movimiento»); la tarjeta amarilla y la franja lila están separadas; los colores siguen siendo los mismos que ahora a simple vista. En 1440 px, nada cambia.
+
 ## Fase G.3 · Inicio v4
 
 Maquetas: `InicioEscritorio4.html` e `InicioMovil4.html`.
@@ -503,3 +518,28 @@ Maquetas: `ImpuestosEscritorio4.html` e `ImpuestosMovil4.html`.
 - Comprobado en el Mac de Jose: `npm test` (166 tests), `npm run typecheck` y `npm run build`, todo en verde. `scripts/integracion/reset-db.sh` (con datos y con `--vacia`) y las 56 conversaciones de `scripts/integracion/conversaciones.ts` pasan, incluida la restauración de una copia completa en una base vacía. Además, una prueba manual aparte (script temporal, borrado al terminar) confirmó el caso que no cubren las 56 conversaciones: restaurar una copia **sin** `titulares` (como las de antes de esta fase) crea el titular desde `ajustes` y las filas toman `titular_id` por defecto.
 - No se ha tocado nada de `lib/db.ts` ni filtrado por `titular_id` en ninguna consulta, como pedía el plan.
 - PR abierto contra `wip/v0`, sin fusionar.
+
+**Fase G.2 · Menú en móvil (25/11/2026, rama `plan/panel-v4-g2`):**
+
+- `components/PanelNav.tsx`: `NavMovil` sustituido por `CabeceraMovil` (`"use client"`, solo por debajo de `lg`), con la cabecera (IVAn, botón del bot y hamburguesa) y el `Sheet` lateral (`side="right"`) con el bot, Inicio/Ventas/Gastos/Impuestos (con la etiqueta `{t}T` si hay aviso), «Excel {año}» y, abajo, el nombre de `ajustes` con su inicial más las opciones de `menuCuenta` (Configuración y Cerrar sesión), igual que en escritorio. Se cierra con la X, al tocar fuera y con Esc (lo da el `<dialog>` de `Sheet`) y al navegar (un `useEffect` sobre `usePathname()`).
+- `app/(panel)/layout.tsx`: fuera el `tabBar` de `AppShell` (no tiene hueco para una cabecera móvil, así que `CabeceraMovil` se pinta como primer hijo de `children`, con `-mx-4 -mt-4 sticky top-0` para ocupar el ancho y quedar fija al hacer scroll). `mainClassName` pasa `pb-24` a `pb-8`. El layout carga `getAjustes()` para pasarle `ajustes.nombre` a `CabeceraMovil` como texto.
+- `components/AccionesCabecera.tsx`: fuera el `AvatarButton` con el `Menu` de cuenta (vivía solo en móvil); el componente ahora solo pinta el desplegable del año y devuelve `null` si no hay año que mostrar. No se ha borrado el componente porque el desplegable del año lo sigue usando Inicio, Ventas, Gastos e Impuestos (lo quita la G.3).
+- No se ha tocado `Periodo.tsx` ni `BloqueResultados.tsx` (no son de esta fase).
+- Comprobado: `npm test` (165 tests, los mismos que antes de la fase), `npm run typecheck` y `npm run build`, todo en verde. `next start` + `curl` a `/`, `/ventas`, `/gastos`, `/impuestos` y `/ajustes` dan `307` a `/acceso` (sin cookie de sesión; es el comportamiento normal de `exigirSesion`, no una regresión de esta fase). No se ha podido hacer la comprobación visual a 390 px y 1440 px (sin navegador en este entorno): queda para la vista previa de Vercel.
+- `Periodo` y `AccionesCabecera` no se han borrado: el plan los deja para la G.3, cuando llegue el selector único.
+- PR abierto contra `wip/v0`, sin fusionar.
+
+**G.2.1 · Retoques tras la revisión de Jose (30/11/2026, misma rama `plan/panel-v4-g2`):**
+
+- Fusionado `wip/v0` en la rama (sin conflictos): trae el PR #31 (suministros de casa y el periodo del IVA).
+- **Vela a 0.10.0** (`@glinglo/vela-ds` en `package.json` y `package-lock.json`): ya estaba publicada, así que se hace el punto 2 completo, no solo apuntado.
+- `components/PanelNav.tsx` (`CabeceraMovil`):
+  1. **Aire bajo la cabecera:** `mb-6` en el `<header>` (24 px), además del `-mt-4` que ya cancelaba el `pt-4` del `main` para que la cabecera quedara a ras arriba.
+  2. **`Sheet … side="right" size="sm"`** (360 px, como mucho el 85 % del ancho, con la animación de entrada y salida que da Vela 0.10.0 por su cuenta).
+  3. **Colores por tokens:** `#F5EFFF`/`#5D4E7F` → `bg-nav-active`/`text-nav-item-active` (botón del bot, fila activa del menú, inicial del avatar); `#1E293B` → `text-secondary` (menú, hamburguesa, filas inactivas); `#94A3B8` → `text-tertiary` (iconos inactivos; el hex exacto no tiene un token propio en claro — ver abajo); `#E2E8F0` → `border-separator`/`bg-separator`; `#EAB308` → `bg-yellow-500` (coincide con el hex exacto del tema); `#B91C1C` en «Cerrar sesión» → `text-error` (el mismo que usa el `Menu` de Vela para `variant: "danger"`; el hex exacto es rojo-500, no rojo-700, pero es el token semántico correcto, no uno inventado).
+  5. **Zona segura de iOS:** `paddingTop: "env(safe-area-inset-top)"` en el `<header>`, con `min-h-14` en vez de `h-14` fijo para que el alto crezca con el inset en vez de recortar el contenido.
+- `components/AvisosInicio.tsx`: el `<>` de fuera pasa a `<div className="flex flex-col gap-3">`, así que la tarjeta de aviso y la franja «Por hacer» quedan separadas 12 px en vez de pegadas (son dos hijos de un único hueco del `grid` de Inicio, que no les daba gap).
+- **Punto 3, duda apuntada:** no hay en el tema un token de texto que caiga exactamente en gris-400 (`#94A3B8`) para un icono «inactivo pero no deshabilitado»; los iconos inactivos de los demás componentes de Vela (`Input`, `Dropdown`…) usan `text-tertiary` (gris-500, `#64748B`) para ese mismo papel, así que se ha seguido ese criterio en vez de inventar un token. Visualmente es un gris algo más oscuro que el de la maqueta.
+- No se ha tocado `app/(panel)/layout.tsx`: el `-mx-4 -mt-4` y el `pt-4` del `main` seguían encajando con el nuevo `mb-6`, sin que hiciera falta mover nada de la cabecera fuera de `CabeceraMovil`.
+- Comprobado en el Mac de Jose: `npm test` (169 tests, los de la fusión de `wip/v0`), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`): **64 conversaciones, 0 mal**. No se ha podido comprobar a 390 px en un navegador real en este entorno (la animación del `Sheet`, el 85 % de ancho máximo y si «reducir movimiento» la quita): queda para la vista previa de Vercel, como en la G.2.
+- PR #30 actualizado (mismo PR, nuevo commit), contra `wip/v0`, sin fusionar.

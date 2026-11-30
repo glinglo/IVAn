@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { SidebarNav, SidebarNavItem, SidebarNavUser, Badge, TabBar, type TabBarItem } from "@glinglo/vela-ds";
-import { House, TrendingUp, Receipt, Landmark, Send, Download } from "lucide-react";
+import { SidebarNav, SidebarNavItem, SidebarNavUser, Badge, Button, Sheet } from "@glinglo/vela-ds";
+import { House, TrendingUp, Receipt, Landmark, Send, Download, Menu as MenuIcon } from "lucide-react";
 import { menuCuenta } from "./menuCuenta";
 
 const BOT_URL = "https://t.me/Ivanelgestorbot";
@@ -18,23 +19,116 @@ function enlaces(path: string, sp: URLSearchParams) {
   ];
 }
 
-export function NavMovil({ trimestreAviso }: { trimestreAviso?: string }) {
+export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: string; nombre?: string }) {
   const path = usePathname();
   const sp = useSearchParams();
   const items = enlaces(path, sp);
-  const [inicio, ventas, gastos, impuestos] = items;
-  const tabItems: TabBarItem[] = [
-    { label: inicio.label, icon: <inicio.icon size={20} />, href: inicio.href, active: inicio.activo },
-    { label: ventas.label, icon: <ventas.icon size={20} />, href: ventas.href, active: ventas.activo },
-    { label: gastos.label, icon: <gastos.icon size={20} />, href: gastos.href, active: gastos.activo },
-    { label: impuestos.label, icon: <impuestos.icon size={20} />, href: impuestos.href, active: impuestos.activo, dot: !!trimestreAviso },
-  ];
+  const anio = sp.get("anio") ?? String(new Date().getFullYear());
+  const [abierto, setAbierto] = useState(false);
+
+  useEffect(() => {
+    setAbierto(false);
+  }, [path]);
+
   return (
-    <TabBar
-      items={tabItems}
-      centerAction={{ label: "Abrir el bot", icon: <Send size={22} />, href: BOT_URL, target: "_blank" }}
-      aria-label="Secciones (móvil)"
-    />
+    <header
+      className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex min-h-14 items-center justify-between border-b border-separator bg-white px-4"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+    >
+      <span style={{ fontWeight: 600, fontSize: 18 }}>IVAn</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <a
+          href={BOT_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Abrir el bot"
+          className="flex items-center justify-center rounded-lg bg-nav-active text-nav-item-active"
+          style={{ width: 44, height: 44 }}
+        >
+          <Send size={20} />
+        </a>
+        <button
+          type="button"
+          aria-label={trimestreAviso ? "Abrir el menú (hay un aviso en Impuestos)" : "Abrir el menú"}
+          onClick={() => setAbierto(true)}
+          className="relative flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-secondary"
+          style={{ width: 44, height: 44 }}
+        >
+          <MenuIcon size={22} />
+          {trimestreAviso && (
+            <span
+              aria-hidden="true"
+              className="absolute top-[9px] right-[9px] h-2 w-2 rounded-full bg-yellow-500 ring-2 ring-white"
+            />
+          )}
+        </button>
+      </div>
+
+      <Sheet open={abierto} title="IVAn" onClose={() => setAbierto(false)} side="right" size="sm" closeLabel="Cerrar el menú">
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: "100%" }}>
+          <Button variant="primary" href={BOT_URL} target="_blank" startIcon={<Send size={18} />}>
+            Abrir el bot
+          </Button>
+
+          <nav aria-label="Secciones" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {items.map((i) => (
+              <a
+                key={i.href}
+                href={i.href}
+                aria-current={i.activo ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-lg px-3 font-medium ${
+                  i.activo ? "bg-nav-active text-nav-item-active" : "text-secondary"
+                }`}
+                style={{ minHeight: 44 }}
+              >
+                <i.icon size={20} className={i.activo ? "text-nav-item-active" : "text-tertiary"} />
+                <span style={{ flex: 1 }}>{i.label}</span>
+                {i.label === "Impuestos" && trimestreAviso && <Badge type="onhold">{trimestreAviso}T</Badge>}
+              </a>
+            ))}
+          </nav>
+
+          <div className="h-px bg-separator" />
+
+          <a href={`/api/exportar?anio=${anio}`} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
+            <Download size={20} className="text-tertiary" />
+            Excel {anio}
+          </a>
+
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-separator pt-3">
+            {nombre && (
+              <div className="flex items-center gap-3 px-3 py-2 pb-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-nav-active text-sm font-semibold text-nav-item-active">
+                  {nombre.charAt(0).toUpperCase()}
+                </span>
+                <span style={{ fontWeight: 600 }}>{nombre}</span>
+              </div>
+            )}
+            {menuCuenta.map((item) =>
+              item.href ? (
+                <a key={item.label} href={item.href} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
+                  {item.icon}
+                  {item.label}
+                </a>
+              ) : (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onSelect}
+                  className={`flex items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-left font-medium ${
+                    item.variant === "danger" ? "text-error" : "text-secondary"
+                  }`}
+                  style={{ minHeight: 44 }}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      </Sheet>
+    </header>
   );
 }
 
