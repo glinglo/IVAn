@@ -9,7 +9,11 @@ import { menuCuenta } from "./menuCuenta";
 const BOT_URL = "https://t.me/Ivanelgestorbot";
 
 function enlaces(path: string, sp: URLSearchParams) {
-  const anio = sp.get("anio");
+  // El ?anio solo se lleva de una sección a otra cuando viene de Inicio, Ventas o Gastos, que
+  // comparten el mismo filtro de año. Desde Impuestos puede ser "todos" o un año sin datos en
+  // IVAn, y no debe colarse en el resto del menú.
+  const comparteAnio = path === "/" || path.startsWith("/ventas") || path.startsWith("/gastos");
+  const anio = comparteAnio ? sp.get("anio") : null;
   const q = (base: string) => (anio && base !== "/" ? `${base}?anio=${anio}` : anio ? `/?anio=${anio}` : base);
   return [
     { href: q("/"), label: "Inicio", icon: House, activo: path === "/" },

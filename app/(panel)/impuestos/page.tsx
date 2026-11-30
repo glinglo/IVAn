@@ -1,4 +1,4 @@
-import { Badge, Card, ListGroup, ListItem, NoticeCard, NoticeStrip, PageHeader } from "@glinglo/vela-ds";
+import { Badge, Button, Card, ListGroup, ListItem, NoticeCard, NoticeStrip, PageHeader } from "@glinglo/vela-ds";
 import { AlertTriangle } from "lucide-react";
 import {
   cargarAniosConPresentaciones,
@@ -9,7 +9,7 @@ import {
   sinDatos,
   type Libro,
 } from "@/lib/libro";
-import { filasPresentaciones, filtrarPresentaciones, saldoIvaCompensar, type EstadoPresentacion, type FilaPresentacion } from "@/lib/impuestos";
+import { filasPresentaciones, filtrarPresentaciones, pagadoDelAnio, saldoIvaCompensar, type EstadoPresentacion, type FilaPresentacion } from "@/lib/impuestos";
 import { diasEntre, euros, eurosSinCentimos, fechaES, fechaLarga, hoyMadrid, plazoAbierto, plazoTrimestral, round2, trimestreDe } from "@/lib/fiscal";
 import { FiltrosImpuestos } from "@/components/FiltrosImpuestos";
 
@@ -76,9 +76,7 @@ export default async function Impuestos({
 
   // Tarjetas de arriba: solo en años con datos en IVAn.
   const hayDatosCifras = !sinDatos(libroDeCifras);
-  const filasDelAnio = todasFilas.filter((f) => f.anio === anioParaCifras);
-  const irpfAnio = round2(filasDelAnio.filter((f) => f.modelo === "130").reduce((s, f) => s + (f.resultado ?? 0), 0));
-  const ivaAnio = round2(filasDelAnio.filter((f) => f.modelo === "303" && (f.resultado ?? 0) > 0).reduce((s, f) => s + (f.resultado ?? 0), 0));
+  const { irpf: irpfAnio, iva: ivaAnio } = pagadoDelAnio(todasFilas, anioParaCifras);
   const facturadoAnio = round2(libroDeCifras.facturas.reduce((s, f) => s + f.base, 0));
   const irpf = irpfACuenta(libroDeCifras, libroDeCifras.presentaciones, anioParaCifras, null, hoy);
   const pctIrpf = facturadoAnio > 0 ? Math.round((irpf.total / facturadoAnio) * 100) : 0;
@@ -139,13 +137,13 @@ export default async function Impuestos({
           {f.fecha ? fechaES(f.fecha) : "—"}
         </a>
       </td>
-      <td className="py-2 text-right">
+      <td className="py-2 pr-6 text-right">
         <a href={f.href} className={`block ${f.calculado ? "text-tertiary" : ""}`}>
           {f.resultado !== null ? euros(f.resultado) : "—"}
           {f.resultado !== null && <span className="block text-caption text-tertiary">{subEtiqueta(f)}</span>}
         </a>
       </td>
-      <td className="py-2">
+      <td className="py-2 pl-2">
         <a href={f.href} className="block">
           <Badge type={BADGE_ESTADO[f.estado].type}>{BADGE_ESTADO[f.estado].label}</Badge>
           {f.nota && (
@@ -169,52 +167,27 @@ export default async function Impuestos({
       <PageHeader title="Impuestos" subtitle={`Todo lo presentado y lo que te toca, desde ${primerAnio}`} />
 
       {proximo && (
-        <>
-          <div className="hidden lg:block">
+        <div className="lg:hidden">
+          {proximoUrgente ? (
             <NoticeCard
-              variant={proximoUrgente ? "urgent" : "brand"}
-              eyebrow={proximo.abierto ? (proximo.dias <= 1 ? "Queda 1 día" : `Quedan ${proximo.dias} días`) : `Próximo · en ${proximo.dias} días`}
+              variant="urgent"
+              eyebrow={proximo.dias <= 1 ? "Queda 1 día" : `Quedan ${proximo.dias} días`}
               title={`${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`}
-              description={
-                <>
-                  Del {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}.
-                  <div className="flex items-center gap-6 mt-2">
-                    <div>
-                      <div className="text-caption text-tertiary">303 · IVA</div>
-                      <div className="text-title">{proximo303?.resultado !== null && proximo303?.resultado !== undefined ? euros(proximo303.resultado) : "—"}</div>
-                    </div>
-                    <div>
-                      <div className="text-caption text-tertiary">130 · IRPF</div>
-                      <div className="text-title">{proximo130?.resultado !== null && proximo130?.resultado !== undefined ? euros(proximo130.resultado) : "—"}</div>
-                    </div>
-                  </div>
-                </>
-              }
+              description={`Del ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}.`}
               action={{ label: `Preparar el ${ETIQUETAS_T[proximo.t - 1]}`, href: `/impuestos/${proximo.anio}/${proximo.t}` }}
             />
-          </div>
-          <div className="lg:hidden">
-            {proximoUrgente ? (
-              <NoticeCard
-                variant="urgent"
-                eyebrow={proximo.dias <= 1 ? "Queda 1 día" : `Quedan ${proximo.dias} días`}
-                title={`${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`}
-                description={`Del ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}.`}
-                action={{ label: `Preparar el ${ETIQUETAS_T[proximo.t - 1]}`, href: `/impuestos/${proximo.anio}/${proximo.t}` }}
-              />
-            ) : (
-              <NoticeStrip
-                title={
-                  proximo.abierto
-                    ? `Próximo · abre en 0 días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
-                    : `Próximo · abre en ${proximo.dias} días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
-                }
-                subtitle={`303 y 130 ≈ ${euros((proximo303?.resultado ?? 0) + (proximo130?.resultado ?? 0))}`}
-                href={`/impuestos/${proximo.anio}/${proximo.t}`}
-              />
-            )}
-          </div>
-        </>
+          ) : (
+            <NoticeStrip
+              title={
+                proximo.abierto
+                  ? `Próximo · abre en 0 días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
+                  : `Próximo · abre en ${proximo.dias} días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
+              }
+              subtitle={`303 y 130 ≈ ${euros((proximo303?.resultado ?? 0) + (proximo130?.resultado ?? 0))}`}
+              href={`/impuestos/${proximo.anio}/${proximo.t}`}
+            />
+          )}
+        </div>
       )}
 
       <div className="lg:hidden">
@@ -297,8 +270,8 @@ export default async function Impuestos({
                           <th className="font-normal py-2">Modelo</th>
                           <th className="font-normal py-2">Periodo</th>
                           <th className="font-normal py-2">Presentado</th>
-                          <th className="font-normal py-2 text-right">Resultado</th>
-                          <th className="font-normal py-2">Estado</th>
+                          <th className="font-normal py-2 pr-6 text-right">Resultado</th>
+                          <th className="font-normal py-2 pl-2">Estado</th>
                           <th className="font-normal py-2 w-6" />
                         </tr>
                       </thead>
@@ -346,10 +319,26 @@ export default async function Impuestos({
 
         <aside aria-label="Próximo, saldo y pagos del año" className="hidden lg:flex flex-col gap-4 lg:col-start-2">
           {proximo && (
-            <Card className="gap-2">
+            <Card className="gap-3">
               <h3 className="text-eyebrow text-tertiary">Próximo</h3>
               <div className="text-title">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</div>
-              <p className="text-caption text-tertiary">{proximo.abierto ? `Quedan ${proximo.dias} días` : `Abre en ${proximo.dias} días`}</p>
+              <p className="text-caption text-tertiary">
+                {proximo.abierto ? `Quedan ${proximo.dias} días` : `Abre en ${proximo.dias} días`} · del {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al{" "}
+                {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}
+              </p>
+              <div className="flex items-center gap-6">
+                <div>
+                  <div className="text-caption text-tertiary">303 · IVA</div>
+                  <div className="text-title">{proximo303?.resultado !== null && proximo303?.resultado !== undefined ? euros(proximo303.resultado) : "—"}</div>
+                </div>
+                <div>
+                  <div className="text-caption text-tertiary">130 · IRPF</div>
+                  <div className="text-title">{proximo130?.resultado !== null && proximo130?.resultado !== undefined ? euros(proximo130.resultado) : "—"}</div>
+                </div>
+              </div>
+              <Button href={`/impuestos/${proximo.anio}/${proximo.t}`} variant="primary" size="sm" className="self-start">
+                Preparar el {ETIQUETAS_T[proximo.t - 1]}
+              </Button>
             </Card>
           )}
 

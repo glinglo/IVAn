@@ -17,23 +17,27 @@ const PANEL_SECRET = "secreto-de-prueba-de-humo-nunca-el-de-env-local";
 const NEXT_PUERTO = 3100;
 const BASE = `http://localhost:${NEXT_PUERTO}`;
 
-const RUTAS = [
-  "/",
-  "/?anio=2026&periodo=4",
-  "/ventas",
-  "/ventas?anio=2026&periodo=3",
-  "/gastos",
-  "/gastos?anio=2026&periodo=4",
-  "/impuestos",
-  "/impuestos?anio=todos",
-  "/impuestos?modelo=irpf",
-  "/impuestos?estado=compensar",
-  "/impuestos?anio=2025",
-  "/impuestos/2026/4",
-  "/impuestos/2026/390",
-  "/ajustes",
-  "/detalle/como-se-calcula",
-  "/detalle/como-se-calcula?anio=2026&periodo=4",
+// `redirigeA`: la ruta debe acabar, tras seguir la redirección, en esa otra (p. ej. un año sin
+// datos en IVAn tiene que abrir el año en curso). Sin ella, basta con que dé 200 donde esté.
+const RUTAS: { ruta: string; redirigeA?: string }[] = [
+  { ruta: "/" },
+  { ruta: "/?anio=2026&periodo=4" },
+  { ruta: "/?anio=2025", redirigeA: "/" },
+  { ruta: "/ventas" },
+  { ruta: "/ventas?anio=2026&periodo=3" },
+  { ruta: "/ventas?anio=2025", redirigeA: "/ventas" },
+  { ruta: "/gastos" },
+  { ruta: "/gastos?anio=2026&periodo=4" },
+  { ruta: "/impuestos" },
+  { ruta: "/impuestos?anio=todos" },
+  { ruta: "/impuestos?modelo=irpf" },
+  { ruta: "/impuestos?estado=compensar" },
+  { ruta: "/impuestos?anio=2025" },
+  { ruta: "/impuestos/2026/4" },
+  { ruta: "/impuestos/2026/390" },
+  { ruta: "/ajustes" },
+  { ruta: "/detalle/como-se-calcula" },
+  { ruta: "/detalle/como-se-calcula?anio=2026&periodo=4" },
 ];
 
 function firmarCookieSesion(secret: string): string {
@@ -107,11 +111,15 @@ async function main() {
     await esperarListo(BASE);
 
     const cookie = firmarCookieSesion(PANEL_SECRET);
-    for (const ruta of RUTAS) {
+    for (const { ruta, redirigeA } of RUTAS) {
       const r = await fetch(`${BASE}${ruta}`, { headers: { cookie: `ivan_sesion=${cookie}` } });
-      const marca = r.status === 200 ? "✓" : "✗";
-      console.log(`${marca} ${ruta} → ${r.status}`);
-      if (r.status !== 200) fallos.push(`${ruta} → ${r.status}`);
+      const rutaFinal = r.url.slice(BASE.length) || "/";
+      const problemas: string[] = [];
+      if (r.status !== 200) problemas.push(`da ${r.status}`);
+      if (redirigeA && rutaFinal !== redirigeA) problemas.push(`no redirige a ${redirigeA} (acaba en ${rutaFinal})`);
+      const marca = problemas.length === 0 ? "✓" : "✗";
+      console.log(`${marca} ${ruta}${redirigeA ? ` → ${rutaFinal}` : ""} → ${r.status}`);
+      if (problemas.length) fallos.push(`${ruta}: ${problemas.join(", ")}`);
     }
   } finally {
     next?.kill();

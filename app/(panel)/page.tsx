@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Badge, Card, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { Landmark, Receipt, Target, TrendingDown, Users } from "lucide-react";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, contextoPasos, dependencia, siguientesPasos } from "@/lib/libro";
@@ -57,6 +58,10 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     cargarAniosConDatos(anioActual),
     cargarHistoricoIngresos(),
   ]);
+
+  // Un año sin facturas ni gastos en IVAn (p. ej. llegando desde el filtro de Impuestos, que admite
+  // "todos" y años sin datos): el año en curso, no una pantalla vacía con el selector sin opción.
+  if (anio !== anioActual && !anios.includes(anio)) redirect("/");
 
   const pasos = siguientesPasos(ctx);
   const { destacado, resto } = clasificarAvisos(pasos, hoy);

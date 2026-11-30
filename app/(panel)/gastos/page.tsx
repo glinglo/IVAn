@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Alert, Badge, Card, CardHeader, ListGroup, ListItem, PageHeader } from "@glinglo/vela-ds";
 import { cargarAniosConDatos, cargarLibro } from "@/lib/libro";
 import { euros, eurosSinCentimos, fechaES, hoyMadrid, mesAnterior, nombreMes, pct, rangoTrimestre, trimestreDe } from "@/lib/fiscal";
@@ -45,6 +46,10 @@ export default async function Gastos({
     db().from("gastos").select("proveedor, nif, fecha, estado, base, iva").gte("fecha", desdeRecientes).neq("estado", "descartado"),
     cargarAniosConDatos(anioActual),
   ]);
+
+  // Un año sin gastos en IVAn (p. ej. llegando desde el filtro de Impuestos): el año en curso.
+  if (anio !== anioActual && !anios.includes(anio)) redirect("/gastos");
+
   const gastosParaRecurrencia: GastoProveedor[] = (gastosRecientes.data ?? []).map((g) => ({
     proveedor: g.proveedor,
     nif: g.nif,

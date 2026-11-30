@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import datos from "./fixtures/datos_2026.json";
-import { filasPresentaciones, filtrarPresentaciones, frase130, frase303, resultado130Mostrado, saldoIvaCompensar, type FilaPresentacion } from "../lib/impuestos";
+import { filasPresentaciones, filtrarPresentaciones, frase130, frase303, pagadoDelAnio, resultado130Mostrado, saldoIvaCompensar, type FilaPresentacion } from "../lib/impuestos";
 import type { DatosCalc } from "../lib/calculo";
 import type { Ajustes } from "../lib/db";
 import type { Libro, Presentacion } from "../lib/libro";
@@ -248,5 +248,24 @@ describe("filasPresentaciones", () => {
     expect(filas).toEqual<FilaPresentacion[]>([
       { modelo: "303", anio: 2023, periodo: 1, fecha: "2023-04-20", resultado: -32.38, calculado: false, estado: "compensar", nota: undefined, href: "/impuestos/2023/1" },
     ]);
+  });
+});
+
+describe("pagadoDelAnio", () => {
+  it("2026 da 4.640,92 € (solo lo presentado: 130 de 1T a 3T y el 303 positivo del 3T, sin el 4T pendiente)", () => {
+    const filas = filasPresentaciones(presentacionesReales2026, new Map([[2026, libro2026()]]), "2026-11-25");
+    const { irpf, iva } = pagadoDelAnio(filas, 2026);
+    expect(irpf).toBe(4433.46); // 1.399,14 + 1.530,54 + 1.503,78
+    expect(iva).toBe(207.46); // solo el 3T (positivo); el 1T y el 2T son a compensar, no pagados
+    expect(Math.round((irpf + iva) * 100) / 100).toBe(4640.92);
+  });
+
+  it("no cuenta el 4T pendiente (calculado), aunque IVAn ya sepa estimarlo", () => {
+    const filas = filasPresentaciones(presentacionesReales2026, new Map([[2026, libro2026()]]), "2026-11-25");
+    const t4 = filas.find((f) => f.modelo === "130" && f.anio === 2026 && f.periodo === 4)!;
+    expect(t4.calculado).toBe(true);
+    expect(t4.resultado).not.toBe(0); // IVAn sí lo estima…
+    const { irpf } = pagadoDelAnio(filas, 2026);
+    expect(irpf).toBe(4433.46); // …pero pagadoDelAnio no lo suma
   });
 });

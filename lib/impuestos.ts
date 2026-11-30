@@ -204,6 +204,15 @@ export function filasPresentaciones(presentaciones: Presentacion[], librosPorAni
   );
 }
 
+/** «Pagado en {año}»: solo lo presentado de verdad (con fecha), nunca los pendientes que calcula
+ * IVAn. El IVA solo cuenta cuando sale a ingresar (> 0); a compensar no es dinero pagado. */
+export function pagadoDelAnio(filas: FilaPresentacion[], anio: number): { irpf: number; iva: number } {
+  const presentadas = filas.filter((f) => f.anio === anio && !f.calculado);
+  const irpf = round2(presentadas.filter((f) => f.modelo === "130").reduce((s, f) => s + (f.resultado ?? 0), 0));
+  const iva = round2(presentadas.filter((f) => f.modelo === "303" && (f.resultado ?? 0) > 0).reduce((s, f) => s + (f.resultado ?? 0), 0));
+  return { irpf, iva };
+}
+
 export interface FiltroPresentaciones {
   anio: number | "todos";
   modelo?: "iva" | "irpf" | "349";

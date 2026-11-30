@@ -26,7 +26,9 @@ export function GraficoTeQueda({
   const alturaObjetivo = objetivo != null ? Math.min(ALTO_BARRAS, Math.max(0, (objetivo / max) * ALTO_BARRAS)) : null;
 
   return (
-    <div className="relative">
+    // pt-6: hueco para la etiqueta del objetivo cuando queda por encima de todas las barras (si no,
+    // se monta sobre el título de la tarjeta, que va justo encima).
+    <div className="relative pt-6">
       <BarChart
         data={meses.map((m, i) => ({ label: nombreMes(`${m.mes}-01`).slice(0, 3), values: [valores[i]], pending: m.abierto }))}
         series={[{ name: "Te queda", color: "var(--color-chart-primary)" }]}
