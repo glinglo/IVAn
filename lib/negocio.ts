@@ -47,10 +47,12 @@ export function bolsilloMes(libro: Libro, mes: string): BolsilloMes {
   const cuota = libro.datos.cuotaMes(mes);
 
   const finMes = diaFin(mes);
-  const finMesAnterior = sumarDias(`${mes}-01`, -1);
   const actual = pyg(libro.datos, finMes);
-  const anterior = pyg(libro.datos, finMesAnterior);
-  const irpf = round2(Math.max(0, 0.2 * round2(actual.rendimientoNeto - anterior.rendimientoNeto)));
+  // pyg es anual: en enero no hay nada que restar (el acumulado anterior es 0), igual que hacía
+  // seriesMensuales. Pedirle a pyg el 31/12 del año anterior daría el rendimiento de OTRO año (con
+  // la cuota y la amortización de este, pero sin sus facturas), no un "mes cero".
+  const rendimientoAnterior = mes.endsWith("-01") ? 0 : pyg(libro.datos, sumarDias(`${mes}-01`, -1)).rendimientoNeto;
+  const irpf = round2(Math.max(0, 0.2 * round2(actual.rendimientoNeto - rendimientoAnterior)));
 
   return { mes, facturado, gastos, cuota, irpf, teQueda: round2(facturado - gastos - cuota - irpf) };
 }

@@ -581,3 +581,19 @@ comment on column ajustes.objetivo_neto_mensual is 'Lo que Jose quiere quedarse 
 update ajustes set objetivo_neto_mensual = 3000 where id = 1;
 select objetivo_neto_mensual from ajustes;
 ```
+
+**30/11/2026, revisión del PR #32 (misma rama):**
+
+- **Fallo corregido en `bolsilloMes`** (`lib/negocio.ts`): para enero, pedía `pyg(libro.datos, "{año anterior}-12-31")` para calcular el «acumulado del mes anterior», pero `pyg` es siempre desde el 1 de enero de **ese** año: para el 31/12 del año anterior calculaba un año entero sin ninguna factura, pero con las 12 cuotas y la amortización de ese año, y daba un rendimiento muy negativo (≈ −5.600 € con los datos reales) que inflaba el IRPF de enero en ≈ 1.100 €. Ahora, si `mes` termina en `-01`, el rendimiento del mes anterior es `0` directamente (igual que hacía `seriesMensuales`, a la que no le pasaba esto porque empezaba su acumulado en `{ ingresos: 0, … }` en vez de llamar a `pyg` de un mes "cero").
+- **Tests nuevos** (`tests/negocio.test.ts`, +2, de 16 a 18 en el archivo):
+  - Enero con cuota por defecto y un bien amortizándose desde el año anterior: el IRPF de `bolsilloMes` es exactamente el 20 % del `rendimientoNeto` de enero (`pyg` al 31/01), no del delta con un diciembre inflado; antes del arreglo salía por encima de 1.100 €, ahora por debajo de 400 €.
+  - La suma de los IRPF de los 12 meses de un año sin meses negativos es exactamente el 20 % del rendimiento del año completo (el telescopado de los acumulados tiene que cuadrar al céntimo).
+- **Cifras de «Año 2026 · ene–oct»**, calculadas con `bolsillo()`/`mesesCerrados()` sobre `tests/fixtures/datos_2026.json` (las 11 facturas y 71 gastos que reproducen la hoja de la gestoría; cuota 452,93 €, afectación de vivienda 20,15 %, objetivo 3.000 €; **sin** las facturas de suministros ni los Cursor histéricos que se han ido metiendo al bot desde el 22/11, que no están en este fixture — son una aproximación, no el panel real):
+  - facturado: **29.460,00 €**
+  - gastos: **2.041,44 €**
+  - cuota: **4.529,30 €**
+  - IRPF: **4.250,20 €**
+  - te queda: **18.639,06 €**, **≈ 1.863,91 € al mes**, **62 % del objetivo de 3.000 €**
+  - reparto de 100 €: 63 para ti · 15 autónomo · 15 IRPF · 7 gastos
+- **Comprobado en el Mac de Jose:** primer intento con el puerto 54321 (el del servidor simulado de `scripts/integracion/fakes.ts`) ocupado por una conexión saliente efímera de otra cosa en el Mac (`netstat` la enseña como `ESTABLISHED` hacia un host remoto, no un servidor escuchando): 3 tests de `tests/claude-sin-tool-choice.test.ts` (sin relación con esta fase) se saltaron y `conversaciones.ts` no pudo arrancar. No se tocó nada para esquivarlo (ni matar el proceso, que no era mío, ni cambiar el puerto fijo de `fakes.ts`). Al reintentarlo, el puerto ya estaba libre: `npm test` (**182 tests, todos en verde**), `npm run typecheck` y `npm run build`, todo en verde. Integración completa en local (`reset-db.sh` + `arrancar.sh` + `conversaciones.ts`): **66 conversaciones, 0 mal**.
+- PR actualizado (mismo PR #32, nuevo commit), contra `wip/v0`, sin fusionar.

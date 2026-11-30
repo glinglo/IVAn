@@ -9,8 +9,9 @@ import {
   type Bolsillo,
 } from "../lib/negocio";
 import type { Ajustes } from "../lib/db";
-import type { DatosCalc, FacturaCalc, GastoCalc } from "../lib/calculo";
+import { pyg, type DatosCalc, type FacturaCalc, type GastoCalc } from "../lib/calculo";
 import type { FacturaLista, GastoLista, Libro } from "../lib/libro";
+import { round2 } from "../lib/fiscal";
 
 const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
   nombre: "Jose",
@@ -70,14 +71,14 @@ const gasto = (over: Partial<GastoLista> = {}): GastoLista => ({
   ...over,
 });
 
-function libroDe(opts: { facturas?: FacturaLista[]; gastos?: GastoLista[]; afectacionVivienda?: number; cuotaMensual?: number; presentaciones?: Libro["presentaciones"]; anio?: number }): Libro {
+function libroDe(opts: { facturas?: FacturaLista[]; gastos?: GastoLista[]; afectacionVivienda?: number; cuotaMensual?: number; presentaciones?: Libro["presentaciones"]; anio?: number; bienes?: DatosCalc["bienes"] }): Libro {
   const facturas = opts.facturas ?? [];
   const gastos = opts.gastos ?? [];
   const datos: DatosCalc = {
     facturas: facturas as unknown as FacturaCalc[],
     gastos: gastos as unknown as GastoCalc[],
     cuotaMes: () => opts.cuotaMensual ?? 0,
-    bienes: [],
+    bienes: opts.bienes ?? [],
     pagado130: () => null,
     ivaCompensarInicial: 0,
     afectacionVivienda: opts.afectacionVivienda ?? 0,
@@ -163,6 +164,34 @@ describe("bolsilloMes", () => {
     });
     const b = bolsilloMes(libro, "2026-12");
     expect(b.gastos).toBe(0);
+  });
+
+  it("enero: el IRPF es el 20 % del rendimiento de enero, no del delta con un diciembre de otro año", () => {
+    // Cuota por defecto y un bien que ya se amortizaba desde el año anterior: antes del arreglo,
+    // pyg(datos, "2025-12-31") se calculaba DENTRO de 2025 (12 cuotas, amortización de 2025 entera,
+    // sin ninguna factura de 2025) y daba un rendimiento muy negativo, inflando el IRPF de enero.
+    const libro = libroDe({
+      facturas: [factura({ fecha: "2026-01-15", base: 2000 })],
+      cuotaMensual: 300,
+      bienes: [{ fecha_compra: "2025-06-01", base: 2400, pct_anual: 24 }],
+    });
+    const b = bolsilloMes(libro, "2026-01");
+    const enero = pyg(libro.datos, "2026-01-31");
+    expect(b.irpf).toBe(round2(0.2 * enero.rendimientoNeto));
+    expect(b.irpf).toBeLessThan(400); // antes del arreglo salía por encima de 1.100 €
+  });
+});
+
+describe("bolsilloMes: la suma anual de los IRPF mensuales", () => {
+  it("no es mayor que el 20 % del rendimiento del año (sin meses negativos que se corten a 0)", () => {
+    const meses = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+    const libro = libroDe({
+      facturas: meses.map((m, i) => factura({ id: `f${i}`, fecha: `${m}-10`, base: 1000 })),
+      cuotaMensual: 300,
+    });
+    const sumaIrpf = round2(meses.reduce((s, m) => s + bolsilloMes(libro, m).irpf, 0));
+    const anual = pyg(libro.datos, "2026-12-31");
+    expect(sumaIrpf).toBe(round2(0.2 * anual.rendimientoNeto));
   });
 });
 
@@ -252,7 +281,3 @@ describe("saludNegocio", () => {
     for (let i = 1; i < r.length; i++) expect(orden[r[i - 1].estado]).toBeLessThanOrEqual(orden[r[i].estado]);
   });
 });
-
-function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
