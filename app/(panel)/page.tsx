@@ -128,14 +128,14 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                     <Meter
                       aria-label={`${pctObjetivo} % de tu objetivo de ${eurosSinCentimos(objetivo)} al mes`}
                       value={Math.max(0, Math.min(1, b.alMes / objetivo))}
-                      tone={b.alMes >= objetivo ? "success" : "warning"}
+                      tone={b.alMes >= objetivo ? "success" : "brand"}
                     />
                     <div className="flex items-center justify-between text-caption">
                       <span className="text-tertiary">{pctObjetivo} % de tu objetivo de {eurosSinCentimos(objetivo)} al mes</span>
                       {b.alMes >= objetivo ? (
                         <span className="text-alert-success-fg font-medium">Lo cumples</span>
                       ) : (
-                        <span className="text-alert-warning-fg font-medium">Faltan {eurosSinCentimos(round2(objetivo - b.alMes))}</span>
+                        <span className="text-secondary font-medium">Faltan {eurosSinCentimos(round2(objetivo - b.alMes))}</span>
                       )}
                     </div>
                   </div>

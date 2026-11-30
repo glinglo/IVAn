@@ -142,8 +142,8 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     ...x,
     importe: x.importe === null ? null : Number(x.importe),
     // casillas no se pide aquí (cargarLibro es la consulta compartida de todas las páginas): la
-    // pide cargarPresentaciones303() por separado, para no tumbar todo el panel si la migración 008
-    // (presentaciones.casillas) no está aplicada.
+    // pide cargarTodasLasPresentaciones() por separado, para no tumbar todo el panel si la
+    // migración 008 (presentaciones.casillas) no está aplicada.
     casillas: null,
   }));
   const cuotaDefecto = Number(ajustes.cuota_autonomo_mensual ?? 0);
@@ -259,12 +259,16 @@ export async function cargarAniosConDatos(anioActual: number): Promise<number[]>
   return rangoAniosDesde(anioMin, anioActual);
 }
 
-/** Los 303 presentados de todos los años, con sus casillas (para `saldoIvaCompensar`). */
-export async function cargarPresentaciones303(): Promise<Presentacion[]> {
-  const r = await db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha, casillas").eq("modelo", "303").not("casillas", "is", null);
-  // Si la migración 008 (presentaciones.casillas) no está aplicada, esta consulta falla: sin saldo
-  // que avisar en vez de tumbar /impuestos entero.
-  if (r.error) return [];
+/** Todas las presentaciones, de todos los años y modelos (para `filasPresentaciones`, la tabla de
+ * Impuestos v4, y para `saldoIvaCompensar`, filtrando por modelo 303 aparte). */
+export async function cargarTodasLasPresentaciones(): Promise<Presentacion[]> {
+  const r = await db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha, casillas");
+  if (r.error) {
+    // Si la migración 008 (presentaciones.casillas) no está aplicada, vuelve a pedir sin ella.
+    const retry = await db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha");
+    if (retry.error) throw retry.error;
+    return (retry.data ?? []).map((x) => ({ ...x, casillas: null })) as Presentacion[];
+  }
   return (r.data ?? []) as Presentacion[];
 }
 

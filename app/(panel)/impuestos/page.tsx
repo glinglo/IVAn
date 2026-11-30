@@ -1,269 +1,424 @@
-import { Badge, Card, ListGroup, ListItem, NoticeCard, PageHeader } from "@glinglo/vela-ds";
+import { Badge, Card, ListGroup, ListItem, NoticeCard, NoticeStrip, PageHeader } from "@glinglo/vela-ds";
+import { AlertTriangle } from "lucide-react";
 import {
   cargarAniosConPresentaciones,
   cargarLibro,
   cargarPagadoPorAnio,
-  cargarPresentaciones303,
-  resumenTrimestre,
+  cargarTodasLasPresentaciones,
+  irpfACuenta,
   sinDatos,
+  type Libro,
 } from "@/lib/libro";
-import { diasEntre, euros, eurosSinCentimos, fechaES, fechaLarga, hoyMadrid, plazoAbierto, plazoTrimestral, trimestreDe } from "@/lib/fiscal";
-import { resultado130Mostrado, saldoIvaCompensar } from "@/lib/impuestos";
-import { AccionesCabecera } from "@/components/AccionesCabecera";
+import { filasPresentaciones, filtrarPresentaciones, saldoIvaCompensar, type EstadoPresentacion, type FilaPresentacion } from "@/lib/impuestos";
+import { diasEntre, euros, eurosSinCentimos, fechaES, fechaLarga, hoyMadrid, plazoAbierto, plazoTrimestral, round2, trimestreDe } from "@/lib/fiscal";
+import { FiltrosImpuestos } from "@/components/FiltrosImpuestos";
 
 const ETIQUETAS_T = ["1T", "2T", "3T", "4T"];
+const NOMBRE_MODELO: Record<FilaPresentacion["modelo"], string> = {
+  "303": "IVA",
+  "130": "IRPF",
+  "349": "Intracomunitarias",
+  "390": "Resumen anual",
+};
+const BADGE_ESTADO: Record<EstadoPresentacion, { label: string; type: "onhold" | "success" | "secondary" }> = {
+  pendiente: { label: "Pendiente", type: "onhold" },
+  pagado: { label: "Pagado", type: "success" },
+  compensar: { label: "A compensar", type: "secondary" },
+  informativa: { label: "Informativa", type: "secondary" },
+  sin_importe: { label: "Sin importe", type: "secondary" },
+};
 
-interface FilaTrimestre {
-  t: number;
-  fecha: string | null;
-  c71: number | null;
-  importe130: number | null;
-  pendiente: boolean; // no presentado todavía: el importe es el que calcula IVAn, no lo real
+function subEtiqueta(f: FilaPresentacion): string {
+  if (f.calculado) return "calculado";
+  if (f.estado === "compensar") return "a compensar";
+  if (f.estado === "informativa") return "declarado";
+  if (f.estado === "pagado") return "a ingresar";
+  return "";
 }
 
-export default async function Impuestos({ searchParams }: { searchParams: Promise<{ anio?: string }> }) {
+function etiquetaPeriodo(anio: number, periodo: number): string {
+  return periodo === 0 ? `Año ${anio}` : `${ETIQUETAS_T[periodo - 1]} ${anio}`;
+}
+
+export default async function Impuestos({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string; modelo?: string; estado?: string }>;
+}) {
   const hoy = hoyMadrid();
   const anioActual = Number(hoy.slice(0, 4));
-  const anios = await cargarAniosConPresentaciones(anioActual);
-  const anio = Number((await searchParams).anio ?? anioActual);
-  const libro = await cargarLibro(anio);
-  const esAnioActual = anio === anioActual;
   const tHoy = trimestreDe(hoy).t;
-  const tActual = esAnioActual ? tHoy : 4;
-  const datos = !sinDatos(libro);
+  const enEnero = hoy.slice(5, 7) === "01";
+  const sp = await searchParams;
 
-  let filas: FilaTrimestre[];
-  let irpfAnio: number;
-  let ivaAnio: number;
-  let proximo: { t: number; dias: number; abierto: boolean } | null = null;
-  let saldo: ReturnType<typeof saldoIvaCompensar> = null;
-  let algunDifiere = false;
+  const anioFiltro: number | "todos" = sp.anio === "todos" ? "todos" : Number(sp.anio ?? anioActual);
+  const modeloFiltro = sp.modelo as "iva" | "irpf" | "349" | undefined;
+  const estadoFiltro = sp.estado as EstadoPresentacion | undefined;
+  const anioParaCifras = anioFiltro === "todos" ? anioActual : anioFiltro;
 
-  if (datos) {
-    const trimestres = [1, 2, 3, 4].map((t) => ({ t, ...resumenTrimestre(libro, t) })).filter((x) => x.t <= tActual);
-    // Si el trimestre ya está presentado, manda lo presentado (lo que de verdad se pagó); el
-    // cálculo de IVAn solo se usa para los que faltan por presentar.
-    filas = trimestres.map((x) => {
-      const p303 = libro.presentaciones.find((p) => p.modelo === "303" && p.trimestre === x.t);
-      const p130 = libro.presentaciones.find((p) => p.modelo === "130" && p.trimestre === x.t);
-      if (p130?.importe !== null && p130?.importe !== undefined && Math.abs(p130.importe - x.m130.aIngresar) > 0.01) algunDifiere = true;
-      // El 130 no sale a devolver: aunque lo presentado (o calculado) sea negativo, lo ingresado es
-      // 0,00 € (se recupera en la Renta, no aquí). Nunca se suma ni se enseña en negativo.
-      return {
-        t: x.t,
-        fecha: p303?.fecha ?? p130?.fecha ?? null,
-        c71: p303?.importe ?? x.m303.c71,
-        importe130: resultado130Mostrado(p130?.importe ?? x.m130.aIngresar).aIngresar,
-        pendiente: p303?.importe === null || p303?.importe === undefined,
-      };
-    });
-    irpfAnio = round2Total(filas.reduce((s, x) => s + (x.importe130 ?? 0), 0));
-    ivaAnio = round2Total(filas.reduce((s, x) => s + Math.max(0, x.c71 ?? 0), 0));
-    if (esAnioActual) {
-      const presentaciones303 = await cargarPresentaciones303();
-      saldo = saldoIvaCompensar(presentaciones303);
-      const abierto = plazoAbierto(hoy);
-      if (abierto && abierto.anio === anio) proximo = { t: abierto.t, dias: diasEntre(hoy, abierto.fin), abierto: true };
-      else if (tHoy <= 4) proximo = { t: tHoy, dias: diasEntre(hoy, plazoTrimestral(anio, tHoy).apertura), abierto: false };
-    }
-  } else {
-    filas = [1, 2, 3, 4]
-      .map((t) => {
-        const p303 = libro.presentaciones.find((p) => p.modelo === "303" && p.trimestre === t) ?? null;
-        const p130 = libro.presentaciones.find((p) => p.modelo === "130" && p.trimestre === t) ?? null;
-        if (!p303 && !p130) return null;
-        return {
-          t,
-          fecha: p303?.fecha ?? p130?.fecha ?? null,
-          c71: p303?.importe ?? null,
-          importe130: p130?.importe !== null && p130?.importe !== undefined ? resultado130Mostrado(p130.importe).aIngresar : null,
-          pendiente: false,
-        };
-      })
-      .filter((x): x is FilaTrimestre => x !== null);
-    irpfAnio = round2Total(filas.reduce((s, x) => s + (x.importe130 ?? 0), 0));
-    ivaAnio = round2Total(filas.reduce((s, x) => s + Math.max(0, x.c71 ?? 0), 0));
+  const [libroActual, libroAnterior, libroCifras, todasPresentaciones, aniosConPresentaciones, pagadoPorAnio] = await Promise.all([
+    cargarLibro(anioActual),
+    enEnero ? cargarLibro(anioActual - 1) : Promise.resolve(null),
+    anioParaCifras === anioActual ? Promise.resolve(null) : cargarLibro(anioParaCifras),
+    cargarTodasLasPresentaciones(),
+    cargarAniosConPresentaciones(anioActual),
+    cargarPagadoPorAnio(),
+  ]);
+  const libroDeCifras = anioParaCifras === anioActual ? libroActual : libroCifras!;
+
+  const librosPorAnio = new Map<number, Libro>([[anioActual, libroActual]]);
+  if (libroAnterior) librosPorAnio.set(anioActual - 1, libroAnterior);
+
+  const todasFilas = filasPresentaciones(todasPresentaciones, librosPorAnio, hoy);
+  const filas = filtrarPresentaciones(todasFilas, { anio: anioFiltro, modelo: modeloFiltro, estado: estadoFiltro });
+
+  const primerAnio = aniosConPresentaciones.length ? Math.min(...aniosConPresentaciones) : anioActual;
+
+  // Tarjetas de arriba: solo en años con datos en IVAn.
+  const hayDatosCifras = !sinDatos(libroDeCifras);
+  const filasDelAnio = todasFilas.filter((f) => f.anio === anioParaCifras);
+  const irpfAnio = round2(filasDelAnio.filter((f) => f.modelo === "130").reduce((s, f) => s + (f.resultado ?? 0), 0));
+  const ivaAnio = round2(filasDelAnio.filter((f) => f.modelo === "303" && (f.resultado ?? 0) > 0).reduce((s, f) => s + (f.resultado ?? 0), 0));
+  const facturadoAnio = round2(libroDeCifras.facturas.reduce((s, f) => s + f.base, 0));
+  const irpf = irpfACuenta(libroDeCifras, libroDeCifras.presentaciones, anioParaCifras, null, hoy);
+  const pctIrpf = facturadoAnio > 0 ? Math.round((irpf.total / facturadoAnio) * 100) : 0;
+
+  // «Próximo» y el saldo a revisar: siempre del año en curso, no cambian con el filtro.
+  const abierto = plazoAbierto(hoy);
+  const proximo = abierto
+    ? { t: abierto.t, anio: abierto.anio, dias: diasEntre(hoy, abierto.fin), abierto: true }
+    : tHoy <= 4
+      ? { t: tHoy, anio: anioActual, dias: diasEntre(hoy, plazoTrimestral(anioActual, tHoy).apertura), abierto: false }
+      : null;
+  const proximoUrgente = !!proximo && proximo.abierto && proximo.dias <= 10;
+  const proximoFilas = proximo ? todasFilas.filter((f) => f.anio === proximo.anio && f.periodo === proximo.t) : [];
+  const proximo303 = proximoFilas.find((f) => f.modelo === "303");
+  const proximo130 = proximoFilas.find((f) => f.modelo === "130");
+
+  const saldo = saldoIvaCompensar(todasPresentaciones.filter((p) => p.modelo === "303"));
+
+  const otrosAniosConDatos = aniosConPresentaciones.filter((a) => a !== anioFiltro);
+  const maxPagado = Math.max(...pagadoPorAnio.map((x) => x.total), 1);
+
+  // Agrupación: con "Todos los años", por año; si no, un solo grupo plano (para la lista móvil).
+  const porAnio = new Map<number, FilaPresentacion[]>();
+  for (const f of filas) porAnio.set(f.anio, [...(porAnio.get(f.anio) ?? []), f]);
+  const gruposAnio = [...porAnio.entries()].sort((a, b) => b[0] - a[0]);
+
+  // Lista móvil: agrupada por periodo (modelo, anio, periodo), con una tarjeta por grupo.
+  const porPeriodo = new Map<string, FilaPresentacion[]>();
+  for (const f of filas) {
+    const clave = `${f.anio}|${f.periodo}`;
+    porPeriodo.set(clave, [...(porPeriodo.get(clave) ?? []), f]);
   }
+  const gruposPeriodo = [...porPeriodo.values()].sort((a, b) => {
+    const pa = a[0], pb = b[0];
+    const periodoOrden = (p: FilaPresentacion) => (p.periodo === 0 ? 4 : p.periodo);
+    return pb.anio - pa.anio || periodoOrden(pb) - periodoOrden(pa);
+  });
 
-  const pagadoPorAnio = await cargarPagadoPorAnio();
-  const otrosAnios = pagadoPorAnio.filter((x) => x.anio !== anio);
-  const maxOtrosAnios = Math.max(...otrosAnios.map((x) => x.total), 1);
-  const resultado130Proximo = proximo ? resultado130Mostrado(resumenTrimestre(libro, proximo.t).m130.c07) : null;
+  const resumenFiltro = `${anioFiltro === "todos" ? "Todos los años" : anioFiltro} · ${filas.length} modelo${filas.length === 1 ? "" : "s"}, ${filas.filter((f) => f.calculado).length} pendiente${filas.filter((f) => f.calculado).length === 1 ? "" : "s"}`;
+
+  const quitarFiltros = "/impuestos";
+
+  const filaTabla = (f: FilaPresentacion) => (
+    <tr key={`${f.modelo}-${f.anio}-${f.periodo}`} className="border-t border-separator">
+      <td className="py-2">
+        <a href={f.href} className="block">
+          <span className="font-semibold">{f.modelo}</span>
+          <span className="block text-caption text-tertiary">{NOMBRE_MODELO[f.modelo]}</span>
+        </a>
+      </td>
+      <td className="py-2">
+        <a href={f.href} className="block">
+          {etiquetaPeriodo(f.anio, f.periodo)}
+        </a>
+      </td>
+      <td className="py-2">
+        <a href={f.href} className="block">
+          {f.fecha ? fechaES(f.fecha) : "—"}
+        </a>
+      </td>
+      <td className="py-2 text-right">
+        <a href={f.href} className={`block ${f.calculado ? "text-tertiary" : ""}`}>
+          {f.resultado !== null ? euros(f.resultado) : "—"}
+          {f.resultado !== null && <span className="block text-caption text-tertiary">{subEtiqueta(f)}</span>}
+        </a>
+      </td>
+      <td className="py-2">
+        <a href={f.href} className="block">
+          <Badge type={BADGE_ESTADO[f.estado].type}>{BADGE_ESTADO[f.estado].label}</Badge>
+          {f.nota && (
+            <span className="mt-1 flex items-center gap-1 text-caption text-badge-onhold-fg">
+              <AlertTriangle size={12} />
+              {f.nota}
+            </span>
+          )}
+        </a>
+      </td>
+      <td className="py-2 text-tertiary">
+        <a href={f.href} className="block">
+          ›
+        </a>
+      </td>
+    </tr>
+  );
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Impuestos"
-        subtitle="Lo que te toca presentar y lo que ya has pagado"
-        actions={<AccionesCabecera anio={anio} anioActual={anioActual} anios={anios} />}
-      />
+      <PageHeader title="Impuestos" subtitle={`Todo lo presentado y lo que te toca, desde ${primerAnio}`} />
 
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
-        <div className="flex flex-col gap-6 lg:col-start-1">
-          {proximo && (
+      {proximo && (
+        <>
+          <div className="hidden lg:block">
             <NoticeCard
-              variant={proximo.abierto && proximo.dias <= 10 ? "urgent" : "brand"}
+              variant={proximoUrgente ? "urgent" : "brand"}
               eyebrow={proximo.abierto ? (proximo.dias <= 1 ? "Queda 1 día" : `Quedan ${proximo.dias} días`) : `Próximo · en ${proximo.dias} días`}
-              title={`${ETIQUETAS_T[proximo.t - 1]} de ${anio}`}
+              title={`${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`}
               description={
                 <>
-                  Del {fechaLarga(plazoTrimestral(anio, proximo.t).apertura)} al {fechaLarga(plazoTrimestral(anio, proximo.t).fin, true)}.
+                  Del {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}.
                   <div className="flex items-center gap-6 mt-2">
                     <div>
                       <div className="text-caption text-tertiary">303 · IVA</div>
-                      <div className="text-title">{euros(resumenTrimestre(libro, proximo.t).m303.c71)}</div>
+                      <div className="text-title">{proximo303?.resultado !== null && proximo303?.resultado !== undefined ? euros(proximo303.resultado) : "—"}</div>
                     </div>
                     <div>
                       <div className="text-caption text-tertiary">130 · IRPF</div>
-                      <div className="text-title">{euros(resultado130Proximo!.aIngresar)}</div>
+                      <div className="text-title">{proximo130?.resultado !== null && proximo130?.resultado !== undefined ? euros(proximo130.resultado) : "—"}</div>
                     </div>
                   </div>
                 </>
               }
-              action={{ label: `Preparar el ${ETIQUETAS_T[proximo.t - 1]}`, href: `/impuestos/${anio}/${proximo.t}` }}
+              action={{ label: `Preparar el ${ETIQUETAS_T[proximo.t - 1]}`, href: `/impuestos/${proximo.anio}/${proximo.t}` }}
             />
+          </div>
+          <div className="lg:hidden">
+            {proximoUrgente ? (
+              <NoticeCard
+                variant="urgent"
+                eyebrow={proximo.dias <= 1 ? "Queda 1 día" : `Quedan ${proximo.dias} días`}
+                title={`${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`}
+                description={`Del ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al ${fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}.`}
+                action={{ label: `Preparar el ${ETIQUETAS_T[proximo.t - 1]}`, href: `/impuestos/${proximo.anio}/${proximo.t}` }}
+              />
+            ) : (
+              <NoticeStrip
+                title={
+                  proximo.abierto
+                    ? `Próximo · abre en 0 días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
+                    : `Próximo · abre en ${proximo.dias} días · ${ETIQUETAS_T[proximo.t - 1]} de ${proximo.anio}`
+                }
+                subtitle={`303 y 130 ≈ ${euros((proximo303?.resultado ?? 0) + (proximo130?.resultado ?? 0))}`}
+                href={`/impuestos/${proximo.anio}/${proximo.t}`}
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="lg:hidden">
+        {saldo && (
+          <Card className="gap-2 bg-badge-onhold">
+            <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
+            <div className="text-title">{euros(saldo.falta)} de IVA a tu favor</div>
+            <p className="text-body">
+              No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.{" "}
+              <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
+                Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
+              </a>
+            </p>
+          </Card>
+        )}
+      </div>
+
+      {hayDatosCifras && (
+        <div className="lg:hidden">
+          <Card className="gap-3">
+            <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
+            <div className="text-title">{euros(irpfAnio + ivaAnio)}</div>
+            <p className="text-caption text-tertiary">
+              IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
+            </p>
+          </Card>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
+        <div className="flex flex-col gap-6 lg:col-start-1">
+          {hayDatosCifras && (
+            <div className="hidden lg:grid lg:grid-cols-2 lg:gap-4">
+              <Card className="gap-3">
+                <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
+                <div className="text-title">{euros(irpfAnio + ivaAnio)}</div>
+                <p className="text-caption text-tertiary">
+                  IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
+                </p>
+              </Card>
+              <Card className="gap-3">
+                <h3 className="text-eyebrow text-tertiary">De cada 100 € que facturas</h3>
+                <div className="text-title">{pctIrpf} € al IRPF</div>
+                <p className="text-caption text-tertiary">130 pagados y retenciones ({euros(round2(irpf.pagado130 + irpf.retenciones))}). El IVA no cuenta.</p>
+              </Card>
+            </div>
           )}
 
           <Card className="gap-3">
-            <h2 className="text-eyebrow text-tertiary">Presentados en {anio}</h2>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="text-eyebrow text-tertiary">Presentaciones</h2>
+              <span className="text-caption text-tertiary">{resumenFiltro}</span>
+            </div>
+
+            <FiltrosImpuestos anio={anioFiltro === "todos" ? "todos" : String(anioFiltro)} anios={aniosConPresentaciones} modelo={modeloFiltro ?? "todos"} estado={estadoFiltro ?? "todos"} />
 
             {filas.length === 0 ? (
-              <p className="text-tertiary">No hay nada presentado de {anio}.</p>
+              <div className="flex flex-col items-start gap-2 py-4">
+                <p className="text-tertiary">Nada con estos filtros.</p>
+                <a href={quitarFiltros} className="text-link-secondary">
+                  Quitar filtros
+                </a>
+              </div>
             ) : (
               <>
                 <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-body">
-                    <thead>
-                      <tr className="text-caption text-tertiary text-left">
-                        <th className="font-normal py-2">Trimestre</th>
-                        <th className="font-normal py-2">Presentado</th>
-                        <th className="font-normal py-2 text-right">303 · IVA</th>
-                        <th className="font-normal py-2 text-right">130 · IRPF</th>
-                        <th className="font-normal py-2 w-6" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filas.map((x) => {
-                        const href = `/impuestos/${anio}/${x.t}`;
-                        const colorImporte = x.pendiente ? "text-tertiary" : undefined;
-                        return (
-                          <tr key={x.t} className="border-t border-separator">
-                            <td className="py-2">
-                              <a href={href} className="block text-link-secondary">
-                                {ETIQUETAS_T[x.t - 1]}
-                              </a>
-                            </td>
-                            <td className="py-2">
-                              <a href={href} className="block">
-                                {x.fecha ? fechaES(x.fecha) : <Badge type="onhold">Pendiente</Badge>}
-                              </a>
-                            </td>
-                            <td className="py-2 text-right">
-                              <a href={href} className={`block ${colorImporte ?? ""}`}>
-                                {x.c71 !== null ? euros(x.c71) : "—"}
-                                {x.c71 !== null && x.c71 < 0 && <span className="block text-caption text-tertiary">a compensar</span>}
-                              </a>
-                            </td>
-                            <td className="py-2 text-right">
-                              <a href={href} className={`block ${colorImporte ?? ""}`}>
-                                {x.importe130 !== null ? euros(x.importe130) : "—"}
-                              </a>
-                            </td>
-                            <td className="py-2 text-tertiary">
-                              <a href={href} className="block">
-                                ›
-                              </a>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  {anioFiltro === "todos" ? (
+                    gruposAnio.map(([anio, filasAnio]) => (
+                      <div key={anio} className="flex flex-col gap-1">
+                        <h3 className="text-eyebrow text-tertiary pt-3">{anio}</h3>
+                        <table className="w-full text-body">
+                          <tbody>{filasAnio.map(filaTabla)}</tbody>
+                        </table>
+                      </div>
+                    ))
+                  ) : (
+                    <table className="w-full text-body">
+                      <thead>
+                        <tr className="text-caption text-tertiary text-left">
+                          <th className="font-normal py-2">Modelo</th>
+                          <th className="font-normal py-2">Periodo</th>
+                          <th className="font-normal py-2">Presentado</th>
+                          <th className="font-normal py-2 text-right">Resultado</th>
+                          <th className="font-normal py-2">Estado</th>
+                          <th className="font-normal py-2 w-6" />
+                        </tr>
+                      </thead>
+                      <tbody>{filas.map(filaTabla)}</tbody>
+                    </table>
+                  )}
                 </div>
 
-                <div className="lg:hidden">
-                  <ListGroup>
-                    {filas.map((x) => (
-                      <ListItem
-                        key={x.t}
-                        href={`/impuestos/${anio}/${x.t}`}
-                        chevron
-                        title={ETIQUETAS_T[x.t - 1]}
-                        description={x.fecha ? `Presentado el ${fechaES(x.fecha)}` : undefined}
-                        badge={!x.fecha ? { label: "Pendiente", type: "onhold" } : undefined}
-                        value={
-                          <div className={`flex flex-col items-end gap-0.5 text-caption ${x.pendiente ? "text-tertiary" : ""}`}>
-                            <span>303 {x.c71 !== null ? euros(x.c71) : "—"}</span>
-                            <span>130 {x.importe130 !== null ? euros(x.importe130) : "—"}</span>
-                          </div>
-                        }
-                      />
-                    ))}
-                  </ListGroup>
+                <div className="lg:hidden flex flex-col gap-3">
+                  {gruposPeriodo.map((grupo) => {
+                    const [primero] = grupo;
+                    return (
+                      <Card key={`${primero.anio}-${primero.periodo}`} className="gap-1 p-3">
+                        <h4 className="text-body font-semibold">{etiquetaPeriodo(primero.anio, primero.periodo)}</h4>
+                        <p className="text-caption text-tertiary">
+                          {primero.fecha ? `Presentado el ${fechaES(grupo.find((f) => f.fecha)?.fecha ?? primero.fecha)}` : "Pendiente"}
+                        </p>
+                        <ListGroup>
+                          {grupo.map((f) => (
+                            <ListItem
+                              key={f.modelo}
+                              href={f.href}
+                              chevron
+                              title={`${f.modelo} · ${NOMBRE_MODELO[f.modelo]}`}
+                              description={f.nota}
+                              value={f.resultado !== null ? euros(f.resultado) : "—"}
+                              badge={{ label: BADGE_ESTADO[f.estado].label, type: BADGE_ESTADO[f.estado].type === "success" ? "success" : BADGE_ESTADO[f.estado].type === "onhold" ? "onhold" : "secondary" }}
+                            />
+                          ))}
+                        </ListGroup>
+                      </Card>
+                    );
+                  })}
                 </div>
 
-                {algunDifiere && (
-                  <p className="text-caption text-tertiary">
-                    El 130 de la gestoría no incluía tu cuota de autónomo como gasto; por eso IVAn calcula otra cifra.
-                  </p>
-                )}
-                {!datos && (
-                  <p className="text-caption text-tertiary">
-                    Presentado por la gestoría. IVAn no tiene las facturas de este año, así que solo muestra lo presentado.
-                  </p>
+                {anioFiltro !== "todos" && otrosAniosConDatos.length > 0 && (
+                  <a href="/impuestos?anio=todos" className="text-link-secondary">
+                    Ver también {otrosAniosConDatos.join(", ")} ›
+                  </a>
                 )}
               </>
             )}
           </Card>
         </div>
 
-        <aside aria-label="Saldo de IVA y pagos del año" className="flex flex-col gap-4 lg:col-start-2">
-          {saldo && (
-            <Card className="gap-2 bg-yellow-100">
-              <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-              <div className="text-title">{euros(saldo.falta)} de IVA a tu favor</div>
-              <p className="text-body">
-                No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]}. Lo decidimos en el cierre de enero.
-              </p>
+        <aside aria-label="Próximo, saldo y pagos del año" className="hidden lg:flex flex-col gap-4 lg:col-start-2">
+          {proximo && (
+            <Card className="gap-2">
+              <h3 className="text-eyebrow text-tertiary">Próximo</h3>
+              <div className="text-title">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</div>
+              <p className="text-caption text-tertiary">{proximo.abierto ? `Quedan ${proximo.dias} días` : `Abre en ${proximo.dias} días`}</p>
             </Card>
           )}
 
-          <Card className="gap-3">
-            <h3 className="text-eyebrow text-tertiary">Pagado en {anio}</h3>
-            <div className="text-title">{euros(irpfAnio + ivaAnio)}</div>
-            <p className="text-caption text-tertiary">
-              IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
-            </p>
+          {saldo && (
+            <Card className="gap-2 bg-badge-onhold">
+              <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
+              <div className="text-title">{euros(saldo.falta)} de IVA a tu favor</div>
+              <p className="text-body">No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.</p>
+              <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
+                Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
+              </a>
+            </Card>
+          )}
 
-            {otrosAnios.length > 0 && (
-              <>
-                <div className="h-px bg-separator" />
-                <h4 className="text-eyebrow text-tertiary">Otros años</h4>
-                <ul className="flex flex-col gap-2">
-                  {otrosAnios.map((x) => (
-                    <li key={x.anio} className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-body">
-                        <span>
-                          {x.anio}
-                          {x.anio === anioActual ? ` · hasta ${ETIQUETAS_T[tHoy - 1]}` : ""}
-                        </span>
-                        <span>{eurosSinCentimos(x.total)}</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
-                        <div className="h-full rounded-full bg-gray-300" style={{ width: `${Math.round((x.total / maxOtrosAnios) * 100)}%` }} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Card>
+          {pagadoPorAnio.length > 0 && (
+            <Card className="gap-3">
+              <h3 className="text-eyebrow text-tertiary">Pagado cada año</h3>
+              <ul className="flex flex-col gap-2">
+                {[...pagadoPorAnio].sort((a, b) => b.anio - a.anio).map((x) => (
+                  <li key={x.anio} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-body">
+                      <span>
+                        {x.anio}
+                        {x.anio === anioActual ? ` · hasta ${ETIQUETAS_T[tHoy - 1]}` : ""}
+                      </span>
+                      <span>{eurosSinCentimos(x.total)}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${x.anio === anioActual ? "bg-nav-active" : "bg-gray-300"}`}
+                        style={{ width: `${Math.round((x.total / maxPagado) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-caption text-tertiary">IRPF a cuenta e IVA ingresado, según lo presentado.</p>
+            </Card>
+          )}
         </aside>
+
+        <div className="lg:hidden lg:col-start-1">
+          {pagadoPorAnio.length > 0 && (
+            <Card className="gap-3">
+              <h3 className="text-eyebrow text-tertiary">Pagado cada año</h3>
+              <ul className="flex flex-col gap-2">
+                {[...pagadoPorAnio].sort((a, b) => b.anio - a.anio).map((x) => (
+                  <li key={x.anio} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-body">
+                      <span>
+                        {x.anio}
+                        {x.anio === anioActual ? ` · hasta ${ETIQUETAS_T[tHoy - 1]}` : ""}
+                      </span>
+                      <span>{eurosSinCentimos(x.total)}</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${x.anio === anioActual ? "bg-nav-active" : "bg-gray-300"}`}
+                        style={{ width: `${Math.round((x.total / maxPagado) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-caption text-tertiary">IRPF a cuenta e IVA ingresado, según lo presentado.</p>
+            </Card>
+          )}
+        </div>
       </div>
     </div>
   );
-}
-
-function round2Total(n: number): number {
-  return Math.round(n * 100) / 100;
 }
