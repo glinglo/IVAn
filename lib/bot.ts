@@ -87,18 +87,16 @@ async function textoGasto(g: Gasto, duplicado: Gasto | null): Promise<string> {
       if (g.base !== null && g.base > disponibleAtenciones) l.push("⚠️ Este gasto se pasa del 1 % de atenciones a clientes del año: lo que sobra no cuenta en el 130.");
     }
   }
-  if (g.uso === "vivienda" && g.base !== null) {
-    const ajustes = await getAjustes();
-    const afectacion = ajustes.afectacion_vivienda_pct!;
-    // 0,3 × afectación en coma flotante da 6,0449999...: se calcula en céntimos de punto para que
-    // 20,15 % dé 6,05 % y no 6,04 %.
-    const irpfPct = Math.round(Math.round(afectacion * 100) * 0.3) / 100;
-    const baseIrpf = round2(g.base * 0.3 * (afectacion / 100));
-    const ivaDeducible = round2(g.iva * (afectacion / 100));
-    l.push(`🏠 Suministro de casa: cuenta el ${pct(irpfPct, 2)} en el IRPF (${euros(baseIrpf)}) y se deduce el ${pct(afectacion, 2)} del IVA (${euros(ivaDeducible)}).`);
-  } else if (g.categoria === "suministros") {
-    const ajustes = await getAjustes();
-    if (ajustes.afectacion_vivienda_pct === null) {
+  if (g.uso === "vivienda" || g.categoria === "suministros") {
+    const afectacion = (await getAjustes()).afectacion_vivienda_pct;
+    if (g.uso === "vivienda" && g.base !== null && afectacion !== null) {
+      // 0,3 × afectación en coma flotante da 6,0449999...: se calcula en céntimos de punto para
+      // que 20,15 % dé 6,05 % y no 6,04 %.
+      const irpfPct = Math.round(Math.round(afectacion * 100) * 0.3) / 100;
+      const baseIrpf = round2(g.base * 0.3 * (afectacion / 100));
+      const ivaDeducible = round2(g.iva * (afectacion / 100));
+      l.push(`🏠 Suministro de casa: cuenta el ${pct(irpfPct, 2)} en el IRPF (${euros(baseIrpf)}) y se deduce el ${pct(afectacion, 2)} del IVA (${euros(ivaDeducible)}).`);
+    } else if (afectacion === null) {
       l.push("🏠 Parece un suministro de casa, pero no tengo el % de tu vivienda: ponlo con /ajustes vivienda: 20,15");
     }
   }

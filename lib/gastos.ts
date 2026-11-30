@@ -234,7 +234,12 @@ export async function aplicarCorreccion(g: Gasto, texto: string): Promise<Gasto>
   const ajustes = await getAjustes();
   const nuevo = await corregirGasto(g.extraccion as GastoExtraido, texto, ajustes.nif);
   const fila = await aFila(nuevo, ajustes.nif, ajustes.afectacion_vivienda_pct);
-  const filaFinal = g.uso === "atencion_cliente" ? { ...fila, ...sinIvaPorAtencionCliente(fila) } : fila;
+  // aFila recalcula uso a partir de la categoría: aquí se mantiene lo que ya había dicho Jose
+  // (botones de manutención/atención a cliente, o «No es de casa»), que una corrección de texto no
+  // debe deshacer.
+  const usoPrevio = g.uso === "manutencion" || g.uso === "atencion_cliente" || (g.uso === null && g.categoria === "suministros");
+  const filaConUso = usoPrevio ? { ...fila, uso: g.uso } : fila;
+  const filaFinal = g.uso === "atencion_cliente" ? { ...filaConUso, ...sinIvaPorAtencionCliente(filaConUso) } : filaConUso;
   const { data, error } = await db().from("gastos").update(filaFinal).eq("id", g.id).select("*").single();
   if (error) throw error;
   return nums(data as Gasto, NUMERICOS);

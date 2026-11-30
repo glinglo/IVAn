@@ -482,6 +482,74 @@ async function main() {
     await pulsar(`g:no:${gastoCorreccionId}`, await idMensajeGasto(gastoCorreccionId));
   });
 
+  let gastoManutencionId = "";
+  await caso("Restaurante marcado «Comí trabajando fuera», corregido por texto, sigue con uso = manutención", async () => {
+    F.archivosTelegram.set("foto-rest3", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    F.guionClaude.push(forzada("guardar_gasto", { ...restauranteMixto, numero_factura: "R-993" }));
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-rest3", file_unique_id: "ur3b", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "R-993")).data![0];
+    gastoManutencionId = g.id;
+    await pulsar(`g:uso:manutencion:${gastoManutencionId}`, await idMensajeGasto(gastoManutencionId));
+    F.guionClaude.push(forzada("guardar_gasto", { ...restauranteMixto, numero_factura: "R-993", base: 45, iva: 5.5, total: 50.5 }));
+    await responderA(await idMensajeGasto(gastoManutencionId), "eran 45 euros");
+    const corregido = (await db().from("gastos").select("*").eq("id", gastoManutencionId).single()).data!;
+    assert.equal(corregido.uso, "manutencion");
+    const m = F.telegram.filter((t) => t.metodo === "sendMessage" || t.metodo === "editMessageText").at(-1)!;
+    assert.match(JSON.stringify(m.params.reply_markup), /g:ok:/, "sigue con ✅ Guardar, no vuelve a pedir el botón de restaurante");
+    await pulsar(`g:no:${gastoManutencionId}`, await idMensajeGasto(gastoManutencionId));
+  });
+
+  let gastoClienteId = "";
+  await caso("Atención a cliente corregida por texto sigue sin IVA deducible", async () => {
+    F.archivosTelegram.set("foto-rest4", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    F.guionClaude.push(forzada("guardar_gasto", { ...restauranteMixto, numero_factura: "R-994" }));
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-rest4", file_unique_id: "ur4b", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "R-994")).data![0];
+    gastoClienteId = g.id;
+    await pulsar(`g:uso:cliente:${gastoClienteId}`, await idMensajeGasto(gastoClienteId));
+    F.guionClaude.push(forzada("guardar_gasto", { ...restauranteMixto, numero_factura: "R-994", base: 45, iva: 5.5, total: 50.5 }));
+    await responderA(await idMensajeGasto(gastoClienteId), "eran 45 euros");
+    const corregido = (await db().from("gastos").select("*").eq("id", gastoClienteId).single()).data!;
+    assert.equal(corregido.uso, "atencion_cliente");
+    assert.equal(corregido.tipo, "Sin IVA deducible");
+    assert.equal(Number(corregido.iva), 0);
+    assert.equal(Number(corregido.base), 50.5);
+    await pulsar(`g:no:${gastoClienteId}`, await idMensajeGasto(gastoClienteId));
+  });
+
+  let gastoNoCasaId = "";
+  await caso('«No es de casa», corregido por texto, sigue sin uso', async () => {
+    // El % de la vivienda se declara más abajo («/ajustes vivienda: 20,15»): aquí hace falta ya,
+    // para que categoria_gasto: "suministros" marque uso = "vivienda" al leer la factura.
+    await mensaje("/ajustes vivienda: 20,15");
+    F.archivosTelegram.set("foto-luz3", Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    F.guionClaude.push(
+      forzada("guardar_gasto", {
+        es_factura: true, proveedor: "Endesa", nif_proveedor: "A81948077", pais: "ES", numero_factura: "E-102",
+        fecha: "2026-11-15", concepto: "electricidad", categoria: "otro" as const, categoria_gasto: "suministros" as const, moneda: "EUR",
+        base: 82.64, iva: 17.36, total: 100, desglose_iva: [{ tipo_pct: 21, base: 82.64, cuota: 17.36 }], iva_espanol: true, nif_destinatario: "00000000T", notas: null,
+      }),
+    );
+    await mensaje("", { text: undefined, photo: [{ file_id: "foto-luz3", file_unique_id: "ul3", width: 800, height: 600 }] });
+    const g = (await db().from("gastos").select("*").eq("estado", "borrador").eq("numero_factura", "E-102")).data![0];
+    gastoNoCasaId = g.id;
+    assert.equal(g.uso, "vivienda");
+    await pulsar(`g:uso:no_vivienda:${gastoNoCasaId}`, await idMensajeGasto(gastoNoCasaId));
+    assert.equal((await db().from("gastos").select("uso").eq("id", gastoNoCasaId).single()).data!.uso, null);
+    F.guionClaude.push(
+      forzada("guardar_gasto", {
+        es_factura: true, proveedor: "Endesa", nif_proveedor: "A81948077", pais: "ES", numero_factura: "E-102",
+        fecha: "2026-11-15", concepto: "electricidad", categoria: "otro" as const, categoria_gasto: "suministros" as const, moneda: "EUR",
+        base: 90, iva: 18.9, total: 108.9, desglose_iva: [{ tipo_pct: 21, base: 90, cuota: 18.9 }], iva_espanol: true, nif_destinatario: "00000000T", notas: null,
+      }),
+    );
+    await responderA(await idMensajeGasto(gastoNoCasaId), "eran 90 euros");
+    const corregido = (await db().from("gastos").select("*").eq("id", gastoNoCasaId).single()).data!;
+    assert.equal(corregido.uso, null);
+    assert.equal(Number(corregido.base), 90);
+    await pulsar(`g:no:${gastoNoCasaId}`, await idMensajeGasto(gastoNoCasaId));
+  });
+
   await caso("PDF de Paddle con IVA: no deducible, IVA de otro país", async () => {
     F.archivosTelegram.set("pdf-paddle", Buffer.from("%PDF-1.4 paddle"));
     F.guionClaude.push(
