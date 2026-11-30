@@ -194,7 +194,7 @@ export default async function Impuestos({
         {saldo && (
           <Card className="gap-2 bg-badge-onhold">
             <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-            <div className="text-title">{euros(saldo.falta)} de IVA a tu favor</div>
+            <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
             <p className="text-body">
               No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.{" "}
               <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
@@ -205,37 +205,17 @@ export default async function Impuestos({
         )}
       </div>
 
-      {hayDatosCifras && (
-        <div className="lg:hidden">
-          <Card className="gap-3">
-            <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
-            <div className="text-title">{euros(irpfAnio + ivaAnio)}</div>
-            <p className="text-caption text-tertiary">
-              IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
-            </p>
-          </Card>
-        </div>
-      )}
+      <Card className="gap-3">
+        <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
+        <div className="text-display">{euros(irpfAnio + ivaAnio)}</div>
+        <p className="text-caption text-secondary">
+          IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
+          {hayDatosCifras && <> · De cada 100 € que facturas, {pctIrpf} € van al IRPF</>}
+        </p>
+      </Card>
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
         <div className="flex flex-col gap-6 lg:col-start-1">
-          {hayDatosCifras && (
-            <div className="hidden lg:grid lg:grid-cols-2 lg:gap-4">
-              <Card className="gap-3">
-                <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
-                <div className="text-title">{euros(irpfAnio + ivaAnio)}</div>
-                <p className="text-caption text-tertiary">
-                  IRPF a cuenta {euros(irpfAnio)} · IVA {euros(ivaAnio)}
-                </p>
-              </Card>
-              <Card className="gap-3">
-                <h3 className="text-eyebrow text-tertiary">De cada 100 € que facturas</h3>
-                <div className="text-title">{pctIrpf} € al IRPF</div>
-                <p className="text-caption text-tertiary">130 pagados y retenciones ({euros(round2(irpf.pagado130 + irpf.retenciones))}). El IVA no cuenta.</p>
-              </Card>
-            </div>
-          )}
-
           <Card className="gap-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h2 className="text-eyebrow text-tertiary">Presentaciones</h2>
@@ -319,24 +299,24 @@ export default async function Impuestos({
 
         <aside aria-label="Próximo, saldo y pagos del año" className="hidden lg:flex flex-col gap-4 lg:col-start-2">
           {proximo && (
-            <Card className="gap-3">
+            <Card className="gap-3 bg-nav-active">
               <h3 className="text-eyebrow text-tertiary">Próximo</h3>
-              <div className="text-title">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</div>
+              <h4 className="text-body font-semibold">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</h4>
               <p className="text-caption text-tertiary">
-                {proximo.abierto ? `Quedan ${proximo.dias} días` : `Abre en ${proximo.dias} días`} · del {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).apertura)} al{" "}
+                {proximo.abierto ? (proximo.dias <= 1 ? "Último día" : `Quedan ${proximo.dias} días`) : `Abre en ${proximo.dias} días`} · hasta el{" "}
                 {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}
               </p>
-              <div className="flex items-center gap-6">
-                <div>
-                  <div className="text-caption text-tertiary">303 · IVA</div>
-                  <div className="text-title">{proximo303?.resultado !== null && proximo303?.resultado !== undefined ? euros(proximo303.resultado) : "—"}</div>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-body">
+                  <span>303 · IVA</span>
+                  <span>{proximo303?.resultado !== null && proximo303?.resultado !== undefined ? euros(proximo303.resultado) : "—"}</span>
                 </div>
-                <div>
-                  <div className="text-caption text-tertiary">130 · IRPF</div>
-                  <div className="text-title">{proximo130?.resultado !== null && proximo130?.resultado !== undefined ? euros(proximo130.resultado) : "—"}</div>
+                <div className="flex items-center justify-between text-body">
+                  <span>130 · IRPF</span>
+                  <span>{proximo130?.resultado !== null && proximo130?.resultado !== undefined ? euros(proximo130.resultado) : "—"}</span>
                 </div>
               </div>
-              <Button href={`/impuestos/${proximo.anio}/${proximo.t}`} variant="primary" size="sm" className="self-start">
+              <Button href={`/impuestos/${proximo.anio}/${proximo.t}`} variant="secondary" size="sm" className="self-start">
                 Preparar el {ETIQUETAS_T[proximo.t - 1]}
               </Button>
             </Card>
@@ -345,7 +325,7 @@ export default async function Impuestos({
           {saldo && (
             <Card className="gap-2 bg-badge-onhold">
               <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-              <div className="text-title">{euros(saldo.falta)} de IVA a tu favor</div>
+              <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
               <p className="text-body">No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.</p>
               <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
                 Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
