@@ -1,10 +1,17 @@
 // Lee el libro de la base de datos y lo prepara para el cálculo, el panel y el bot.
 
 import { db, getAjustes, nums, type Ajustes } from "./db";
-import { modelo130, modelo303, modelo349, pyg, type DatosCalc, type FacturaCalc, type GastoCalc } from "./calculo";
-import { diasEntre, hoyMadrid, mesAnterior, nombreMes, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe, type Plazo } from "./fiscal";
+import { modelo130, modelo303, modelo349, pyg, type DatosCalc, type FacturaCalc, type GastoCalc, type Presentado303Calc } from "./calculo";
+import { diasEntre, euros, hoyMadrid, mesAnterior, nombreMes, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe, type Plazo } from "./fiscal";
 import { modoParalelo } from "./externas";
 import type { CategoriaGasto } from "./categorias";
+
+/** El saldo de IVA recuperado (ajustes.iva_saldo_recuperado) solo cuenta en su año
+ * (ajustes.iva_saldo_recuperado_anio): así no hace falta acordarse de borrarlo tras presentar el
+ * 4T de ese año para que no se vuelva a aplicar el año siguiente. */
+export function ivaSaldoRecuperadoDe(ajustes: Ajustes, anio: number): number {
+  return anio === ajustes.iva_saldo_recuperado_anio ? Number(ajustes.iva_saldo_recuperado ?? 0) : 0;
+}
 
 export interface FacturaLista {
   id: string;
@@ -76,7 +83,7 @@ export interface Libro {
 export async function cargarLibro(anio: number): Promise<Libro> {
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
-  const [ajustes, f, g, c, b, p] = await Promise.all([
+  const [ajustes, f, g, c, b, p, p303] = await Promise.all([
     getAjustes(),
     db()
       .from("facturas")
@@ -95,6 +102,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     db().from("cuotas_autonomo").select("mes, importe").gte("mes", desde).lte("mes", hasta),
     db().from("bienes_inversion").select("fecha_compra, fecha_aproximada, base, pct_anual, subvencion"),
     db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha").eq("anio", anio),
+    db().from("presentaciones").select("trimestre, casillas").eq("anio", anio).eq("modelo", "303"),
   ]);
   for (const r of [f, c, p]) if (r.error) throw r.error;
   // Si falta la columna periodo_iva (migración 011 sin aplicar), vuelve a pedir sin ella: igual que
@@ -118,6 +126,21 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     const retry = await db().from("bienes_inversion").select("fecha_compra, fecha_aproximada, base, pct_anual");
     if (retry.error) throw retry.error;
     bienesData = retry.data;
+  }
+
+  // Casillas del 303 tal como se presentó de verdad (110/78/87/71), para que modelo303 use el
+  // arrastre real en vez de recalcularlo (cierre del 4T, ver docs/planes). Si falta la migración
+  // 008 (presentaciones.casillas), p303.error queda puesto: se trata como si no hubiera ninguna.
+  const casillasPorTrimestre = new Map<number, Presentado303Calc>();
+  if (!p303.error) {
+    for (const row of p303.data ?? []) {
+      const c303 = row.casillas as Casillas303 | null;
+      if (c303 && c303["110"] !== undefined && c303["78"] !== undefined && c303["87"] !== undefined && c303["71"] !== undefined) {
+        casillasPorTrimestre.set(row.trimestre as number, {
+          c110: Number(c303["110"]), c78: Number(c303["78"]), c87: Number(c303["87"]), c71: Number(c303["71"]),
+        });
+      }
+    }
   }
 
   type FilaFactura = Omit<FacturaLista, "cliente" | "nif_cliente" | "pais_cliente"> & {
@@ -156,6 +179,9 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     pagado130: (a, t) => presentaciones.find((x) => x.modelo === "130" && x.anio === a && x.trimestre === t)?.importe ?? null,
     ivaCompensarInicial: Number(ajustes.iva_compensar_inicial ?? 0),
     afectacionVivienda: Number(ajustes.afectacion_vivienda_pct ?? 0),
+    presentado303: (a, t) => (a === anio ? casillasPorTrimestre.get(t) ?? null : null),
+    ivaSaldoRecuperado: ivaSaldoRecuperadoDe(ajustes, anio),
+    ivaUltimoPeriodo: ajustes.iva_ultimo_periodo ?? "compensar",
   };
   return {
     anio,
@@ -181,6 +207,31 @@ export function resumenTrimestre(libro: Libro, t: number) {
 
 export function pygHasta(libro: Libro, hasta: string) {
   return pyg(libro.datos, hasta);
+}
+
+export interface Discrepancia303 {
+  anio: number;
+  trimestre: number;
+  presentado: number;
+  calculado: number;
+}
+
+/**
+ * 303 ya presentados cuyo [71] difiere en más de 1 € de lo que calcula IVAn con el arrastre real
+ * (c71Calculado de `modelo303`): un posible error de la gestoría antes de cerrar el año. El 1T a
+ * 3T de 2026 no deben dar aviso por céntimos (el redondeo del BCE), solo por diferencias reales.
+ */
+export function discrepancias303(libro: Libro): Discrepancia303[] {
+  const out: Discrepancia303[] = [];
+  for (let t = 1; t <= 4; t++) {
+    const p = libro.presentaciones.find((x) => x.modelo === "303" && x.trimestre === t);
+    if (!p || p.importe === null) continue;
+    const m = modelo303(libro.datos, libro.anio, t);
+    if (Math.abs(p.importe - m.c71Calculado) > 1) {
+      out.push({ anio: libro.anio, trimestre: t, presentado: p.importe, calculado: m.c71Calculado });
+    }
+  }
+  return out;
 }
 
 export interface IrpfACuenta {
@@ -385,7 +436,7 @@ export function dependencia(libro: Libro): Dependencia | null {
 
 export interface Paso {
   nivel: "urgente" | "pendiente" | "info";
-  clave: "plazo" | "gastos" | "facturar" | "iban" | "direccion" | "mac" | "cuota" | "verifactu";
+  clave: "plazo" | "gastos" | "facturar" | "iban" | "direccion" | "mac" | "cuota" | "verifactu" | "revision303";
   texto: string;
   detalle?: string;
   href?: string;
@@ -483,6 +534,20 @@ export function siguientesPasos(c: ContextoPasos): Paso[] {
         clave: "facturar",
         texto: `Facturar este mes a ${sinFacturar.join(", ")}`,
         detalle: "En el bot: «factura a … por …»",
+      });
+    }
+  }
+
+  // Posibles errores en lo ya presentado (el 303 de algún trimestre no cuadra con el arrastre
+  // real): se avisa en el año en curso y, en enero, también en el anterior (el que se cierra).
+  for (const libro of [c.libro, c.libroAnterior].filter((x): x is Libro => !!x)) {
+    for (const d of discrepancias303(libro)) {
+      pasos.push({
+        nivel: "pendiente",
+        clave: "revision303",
+        texto: `El 303 del ${d.trimestre}T que presentaste dio ${euros(d.presentado)} y IVAn calcula ${euros(d.calculado)}`,
+        detalle: "Revísalo antes del cierre",
+        href: `/impuestos/${d.anio}/${d.trimestre}`,
       });
     }
   }

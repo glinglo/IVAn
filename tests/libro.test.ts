@@ -4,6 +4,7 @@ import {
   cuandoPaso,
   dependencia,
   irpfACuenta,
+  ivaSaldoRecuperadoDe,
   proximaFactura,
   rangoAniosDesde,
   siguientesPasos,
@@ -16,6 +17,7 @@ import {
 } from "../lib/libro";
 import type { Ajustes } from "../lib/db";
 import type { FacturaCalc } from "../lib/calculo";
+import { euros } from "../lib/fiscal";
 
 const ajustes = (over: Partial<Ajustes> = {}): Ajustes => ({
   nombre: "Jose",
@@ -219,6 +221,64 @@ describe("siguientesPasos: clave de cada paso", () => {
     expect(cuandoPaso({ nivel: "pendiente", clave: "facturar", texto: "x" })).toBe("Este mes");
     expect(cuandoPaso({ nivel: "info", clave: "mac", texto: "x" })).toBe(null);
     expect(cuandoPaso({ nivel: "pendiente", clave: "gastos", texto: "x" })).toBe(null);
+  });
+});
+
+// Un gasto con IVA soportado de 0,42 € sobre 2 € de base, sin facturas: el 1T calcula un [46] (y
+// un c71Calculado) de −0,42 €, para comprobar discrepancias303 con un número exacto (B2).
+const datosConC46NegativoUnico = (): Libro["datos"] => ({
+  facturas: [],
+  gastos: [{ fecha: "2026-01-10", base: 2, iva: 0.42, tipo: "IVA soportado", proveedor: "X" }],
+  cuotaMes: () => 0,
+  bienes: [],
+  pagado130: () => null,
+  ivaCompensarInicial: 0,
+  afectacionVivienda: 0,
+});
+
+describe("discrepancias303 y el paso revision303", () => {
+  it("B2: un 303 presentado con [71] 10 € y calculado −0,42 € da aviso", () => {
+    const l = libro({
+      presentaciones: [{ modelo: "303", anio: 2026, trimestre: 1, importe: 10, fecha: "2026-04-20", casillas: null }],
+      datos: datosConC46NegativoUnico(),
+    });
+    const pasos = siguientesPasos(ctx({ libro: l }));
+    const paso = pasos.find((p) => p.clave === "revision303");
+    expect(paso?.texto).toBe(`El 303 del 1T que presentaste dio ${euros(10)} y IVAn calcula ${euros(-0.42)}`);
+  });
+
+  it("con −0,42 € presentado (igual que lo calculado), no da aviso", () => {
+    const l = libro({
+      presentaciones: [{ modelo: "303", anio: 2026, trimestre: 1, importe: -0.42, fecha: "2026-04-20", casillas: null }],
+      datos: datosConC46NegativoUnico(),
+    });
+    expect(siguientesPasos(ctx({ libro: l })).find((p) => p.clave === "revision303")).toBeUndefined();
+  });
+
+  it("en enero, también avisa de discrepancias del libro del año anterior", () => {
+    const anterior = libro({
+      anio: 2026,
+      presentaciones: [{ modelo: "303", anio: 2026, trimestre: 1, importe: 10, fecha: "2026-04-20", casillas: null }],
+      datos: datosConC46NegativoUnico(),
+    });
+    const pasos = siguientesPasos(ctx({ hoy: "2027-01-15", libro: libro({ anio: 2027 }), libroAnterior: anterior }));
+    expect(pasos.find((p) => p.clave === "revision303")?.href).toBe("/impuestos/2026/1");
+  });
+});
+
+describe("ivaSaldoRecuperadoDe", () => {
+  it("con el saldo de 752,97 € de 2026, el 4T de 2026 lo suma", () => {
+    const a = ajustes({ iva_saldo_recuperado: 752.97, iva_saldo_recuperado_anio: 2026 });
+    expect(ivaSaldoRecuperadoDe(a, 2026)).toBe(752.97);
+  });
+
+  it("el 1T de 2027 no lo suma: no hace falta borrarlo tras presentar el 4T de 2026", () => {
+    const a = ajustes({ iva_saldo_recuperado: 752.97, iva_saldo_recuperado_anio: 2026 });
+    expect(ivaSaldoRecuperadoDe(a, 2027)).toBe(0);
+  });
+
+  it("sin iva_saldo_recuperado_anio (migración 013 sin aplicar), no cuenta en ningún año", () => {
+    expect(ivaSaldoRecuperadoDe(ajustes(), 2026)).toBe(0);
   });
 });
 

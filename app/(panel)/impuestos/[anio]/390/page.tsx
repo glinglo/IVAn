@@ -15,8 +15,10 @@ export default async function Anual({
   const { ultimo: u } = await searchParams;
   const anio = Number(a);
   if (!Number.isInteger(anio)) notFound();
-  const ultimo = u === "devolver" ? "devolver" : "compensar";
   const libro = await cargarLibro(anio);
+  // Por defecto, lo que diga ajustes.iva_ultimo_periodo (la decisión ya tomada para el cierre);
+  // el enlace de la tarjeta sigue permitiendo verlo con el otro criterio para comparar.
+  const ultimo = u === "devolver" || u === "compensar" ? u : libro.ajustes.iva_ultimo_periodo ?? "compensar";
   const plazo = plazoTrimestral(anio, 4);
   const provisional = hoyMadrid() <= `${anio}-12-31`;
   const presentado = libro.presentaciones.some((p) => p.modelo === "390" && p.anio === anio);

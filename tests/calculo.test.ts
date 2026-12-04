@@ -10,6 +10,7 @@ import {
   pyg,
   subvencionesDelAnio,
   type DatosCalc,
+  type Presentado303Calc,
 } from "../lib/calculo";
 
 const base = (cuota: number): DatosCalc => ({
@@ -86,6 +87,52 @@ describe("Subvención de capital (Kit Digital del Mac)", () => {
     expect(p.rendimientoNeto).toBe(20549.28); // 20302,26 sin subvención + 247,02 (260 € menos el 5 % de la propia subvención)
     const m130 = modelo130(conSubvencion, 2026, 4);
     expect(m130.c01).toBe(29720); // 29460 + 260
+  });
+});
+
+// Los 303 de 1T a 3T de 2026 tal como los presentó de verdad la gestoría (ver el plan de cierre
+// del 4T): la serie que reproduce el aviso de los 752,97 € no arrastrados en el 2T.
+const presentado303Real2026 = (anio: number, t: number): Presentado303Calc | null => {
+  if (anio !== 2026) return null;
+  const casillas: Record<number, Presentado303Calc> = {
+    1: { c110: 755.53, c78: 0, c87: 755.53, c71: -2.42 },
+    2: { c110: 2.42, c78: 0, c87: 2.42, c71: -0.42 },
+    3: { c110: 2.84, c78: 2.84, c87: 0, c71: 207.46 },
+  };
+  return casillas[t] ?? null;
+};
+
+describe("303 del 4T con lo presentado y el saldo de IVA (cierre del 4T de 2026)", () => {
+  const con2026 = (over: Partial<DatosCalc> = {}): DatosCalc => ({ ...base(452), presentado303: presentado303Real2026, ...over });
+
+  it("1T, 2T y 3T devuelven sus casillas presentadas, no lo que recalcularía IVAn", () => {
+    expect(modelo303(con2026(), 2026, 1)).toMatchObject({ c110: 755.53, c78: 0, c87: 755.53, c71: -2.42 });
+    expect(modelo303(con2026(), 2026, 2)).toMatchObject({ c110: 2.42, c78: 0, c87: 2.42, c71: -0.42 });
+    expect(modelo303(con2026(), 2026, 3)).toMatchObject({ c110: 2.84, c78: 2.84, c87: 0, c71: 207.46 });
+  });
+
+  it("sin el saldo recuperado, el 4T arrastra solo lo que de verdad dejó el 3T (0 €)", () => {
+    expect(modelo303(con2026(), 2026, 4)).toMatchObject({ c110: 0, c78: 0, c87: 0, c71: 0 });
+  });
+
+  it("4T con el saldo de 752,97 € y «compensar»: se arrastra entero al [87]", () => {
+    const t4 = modelo303(con2026({ ivaSaldoRecuperado: 752.97 }), 2026, 4);
+    expect(t4).toMatchObject({ c110: 752.97, c78: 0, c87: 752.97, c71: 0 });
+  });
+
+  it("4T con el saldo de 752,97 € y «devolver»: se aplica entero en el [78] y pide la devolución", () => {
+    const t4 = modelo303(con2026({ ivaSaldoRecuperado: 752.97, ivaUltimoPeriodo: "devolver" }), 2026, 4);
+    expect(t4).toMatchObject({ c110: 752.97, c78: 752.97, c87: 0, c71: -752.97 });
+  });
+
+  it("c71Calculado: lo que calcularía IVAn con el arrastre real de un trimestre presentado", () => {
+    // El 2T presentó −0,42 €; como su [46] es negativo, el [110] (de donde venga) no cambia el
+    // resultado, así que c71Calculado coincide con lo presentado (no hay discrepancia que avisar).
+    expect(modelo303(con2026(), 2026, 2).c71Calculado).toBe(-0.42);
+  });
+
+  it("sin presentado303 ni saldo: igual que antes de este plan", () => {
+    expect(modelo303(base(452), 2026, 4)).toMatchObject({ c110: 0, c78: 0, c87: 0, c71: 0 });
   });
 });
 

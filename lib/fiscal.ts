@@ -176,6 +176,14 @@ export interface Plazo {
   modelos: string;
 }
 
+/** Excepciones a la fecha de domiciliación general (fin del plazo − 5 días), para cuando el
+ * calendario del contribuyente de ese año da una fecha distinta (clave "AAAA-T"). El 4T de 2026
+ * ya coincide con el valor por defecto (27/01/2027); se deja aquí para poder cambiarlo sin tocar
+ * la fórmula cuando salga el calendario de 2027. */
+export const DOMICILIACION_EXCEPCIONES: Record<string, string> = {
+  "2026-4": "2027-01-27",
+};
+
 /** Plazo de presentación de los trimestrales del trimestre `t` de `anio`. */
 export function plazoTrimestral(anio: number, t: number): Plazo {
   const apertura = t === 4 ? `${anio + 1}-01-01` : `${anio}-${String(t * 3 + 1).padStart(2, "0")}-01`;
@@ -186,7 +194,7 @@ export function plazoTrimestral(anio: number, t: number): Plazo {
     t,
     apertura,
     fin,
-    finDomiciliacion: sumarDias(fin, -5),
+    finDomiciliacion: DOMICILIACION_EXCEPCIONES[`${anio}-${t}`] ?? sumarDias(fin, -5),
     modelos: t === 4 ? "303, 130, 349 y 390 (resumen anual de IVA)" : "303, 130 y 349",
   };
 }

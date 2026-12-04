@@ -16,9 +16,12 @@ const UMBRALES = [10, 3, 1] as const;
  * Qué avisos tocan hoy. Pura: recibe la fecha y las claves ya enviadas.
  * - Al abrirse el plazo de un trimestre.
  * - A 10, 3 y 1 días del fin (solo el más urgente pendiente, para no mandar tres de golpe).
+ * - A 3 días de la domiciliación, una vez por trimestre, solo si el 303 o el 130 calculados
+ *   salen a ingresar (`saleAIngresar`, que calcula quien llama a esta función: pura, no toca la
+ *   base de datos).
  * - Desde el día 28 de cada mes, recordatorio para facturar (una vez).
  */
-export function avisosDeHoy(hoy: string, enviados: Set<string>): Aviso[] {
+export function avisosDeHoy(hoy: string, enviados: Set<string>, saleAIngresar = false): Aviso[] {
   const avisos: Aviso[] = [];
   const plazo = plazoAbierto(hoy);
   if (plazo) {
@@ -50,7 +53,19 @@ export function avisosDeHoy(hoy: string, enviados: Set<string>): Aviso[] {
           `a ${fechaES(rangoTrimestre(plazo.anio, plazo.t).hasta)}.`,
       });
     }
+
+    const idDom = `${id}-domiciliacion`;
+    const quedanDom = diasEntre(hoy, plazo.finDomiciliacion);
+    if (saleAIngresar && quedanDom >= 0 && quedanDom <= 3 && !enviados.has(idDom)) {
+      avisos.push({
+        clave: idDom,
+        tipo: "plazo",
+        trimestre: { anio: plazo.anio, t: plazo.t },
+        texto: `🏦 Si quieres domiciliar el pago del ${plazo.t}T, preséntalo antes del ${fechaES(plazo.finDomiciliacion)}.`,
+      });
+    }
   }
+
 
   const [y, m, d] = hoy.split("-");
   // Desde el 28: si el aviso diario se salta un día, sale al siguiente (una vez al mes).
