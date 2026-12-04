@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import datos from "./fixtures/datos_2026.json";
-import { modelo303, modelo390, type DatosCalc } from "../lib/calculo";
+import { modelo303, modelo390, type DatosCalc, type Presentado303Calc } from "../lib/calculo";
 
 const d: DatosCalc = {
   facturas: datos.facturas as DatosCalc["facturas"],
@@ -78,5 +78,43 @@ describe("390: casos que no salen en 2026", () => {
   });
   it("un IVA raro (p. ej. 5 %) avisa en vez de inventarse la casilla", () => {
     expect(() => modelo390(extra([{ fecha: "2026-11-10", base: 100, iva: 5, tipo: "IVA soportado" }]), 2026)).toThrow(/5 %/);
+  });
+});
+
+// ---------- B3: 390 con los 303 presentados y el saldo de IVA recuperado (cierre del 4T) ----------
+
+const presentado303Real2026 = (anio: number, t: number): Presentado303Calc | null => {
+  if (anio !== 2026) return null;
+  const casillas: Record<number, Presentado303Calc> = {
+    1: { c110: 755.53, c78: 0, c87: 755.53, c71: -2.42 },
+    2: { c110: 2.42, c78: 0, c87: 2.42, c71: -0.42 },
+    3: { c110: 2.84, c78: 2.84, c87: 0, c71: 207.46 },
+  };
+  return casillas[t] ?? null;
+};
+
+describe("390 de 2026 con lo presentado de 1T a 3T y el saldo de 752,97 €", () => {
+  const con2026 = (over: Partial<DatosCalc> = {}): DatosCalc => ({ ...d, presentado303: presentado303Real2026, ...over });
+
+  it("con «compensar»: el saldo se aplica en la [85] y cuadra", () => {
+    const m = modelo390(con2026({ ivaSaldoRecuperado: 752.97 }), 2026);
+    expect(m).toMatchObject({ c85: 2.84, c97: 0, c98: 0 });
+    expect(m.cuadra).toBe(true);
+  });
+
+  it("con «devolver»: el [98] es el total a devolver y cuadra", () => {
+    const m = modelo390(con2026({ ivaSaldoRecuperado: 752.97, ivaUltimoPeriodo: "devolver" }), 2026);
+    expect(m).toMatchObject({ c85: 752.97, c97: 0, c98: 752.97 });
+    expect(m.cuadra).toBe(true);
+  });
+
+  it("el ivaUltimoPeriodo de los datos manda cuando no se pasa el parámetro `ultimo`", () => {
+    const sinParametro = modelo390(con2026({ ivaSaldoRecuperado: 752.97, ivaUltimoPeriodo: "devolver" }), 2026);
+    const conParametro = modelo390(con2026({ ivaSaldoRecuperado: 752.97, ivaUltimoPeriodo: "devolver" }), 2026, "devolver");
+    expect(sinParametro).toEqual(conParametro);
+  });
+
+  it("sin saldo ni presentado303: igual que antes de este plan", () => {
+    expect(modelo390(d, 2026)).toMatchObject({ c85: 0, c86: 207.46, c97: 0, c98: 0 });
   });
 });

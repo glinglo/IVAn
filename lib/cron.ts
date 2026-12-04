@@ -1,6 +1,8 @@
+import { modelo130, modelo303 } from "./calculo";
 import { db, getAjustes } from "./db";
 import { modoParalelo } from "./externas";
-import { euros, hoyMadrid, mesAnterior, nombreMes, rangoTrimestre, sumarDias } from "./fiscal";
+import { euros, hoyMadrid, mesAnterior, nombreMes, plazoAbierto, rangoTrimestre, sumarDias } from "./fiscal";
+import { cargarLibro, sinDatos } from "./libro";
 import { avisosDeHoy, proveedoresQueFaltan, type Aviso, type GastoProveedor } from "./recordatorios";
 import { nombreCorto } from "./texto";
 
@@ -81,7 +83,25 @@ export async function ejecutarRecordatorios(
 ): Promise<Aviso[]> {
   const { data } = await db().from("recordatorios_enviados").select("clave");
   const enviados = new Set((data ?? []).map((r) => r.clave as string));
-  const avisos = avisosDeHoy(hoy, enviados);
+
+  // Para el aviso de domiciliación (solo si el 303 o el 130 calculados del plazo abierto salen a
+  // ingresar). Si algo falla al leer el libro, no bloquea los demás avisos.
+  let saleAIngresar = false;
+  const plazo = plazoAbierto(hoy);
+  if (plazo) {
+    try {
+      const libro = await cargarLibro(plazo.anio);
+      if (!sinDatos(libro)) {
+        const m303 = modelo303(libro.datos, plazo.anio, plazo.t);
+        const m130 = modelo130(libro.datos, plazo.anio, plazo.t);
+        saleAIngresar = m303.c71 > 0 || m130.aIngresar > 0;
+      }
+    } catch (e) {
+      console.error("domiciliación", e);
+    }
+  }
+
+  const avisos = avisosDeHoy(hoy, enviados, saleAIngresar);
   const paralelo = avisos.some((a) => a.tipo === "facturar") && modoParalelo(await getAjustes(), hoy);
   for (const a of avisos) {
     let texto = a.texto;

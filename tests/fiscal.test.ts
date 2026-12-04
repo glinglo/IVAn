@@ -86,6 +86,15 @@ describe("avisos", () => {
   it("día 28: recordatorio de facturar", () => {
     expect(avisosDeHoy("2026-11-28", new Set()).map((x) => x.clave)).toEqual(["facturar-2026-11"]);
   });
+  it("domiciliación del 4T de 2026 a 3 días (27/01 − 3 = 24/01), solo si sale a ingresar", () => {
+    const avisos24 = avisosDeHoy("2027-01-24", new Set(), true);
+    expect(avisos24.map((x) => x.clave)).toContain("2026-4T-domiciliacion");
+    const enviados = new Set(avisos24.flatMap((a) => [a.clave, ...(a.tambien ?? [])]));
+    expect(avisosDeHoy("2027-01-25", enviados, true).some((x) => x.clave === "2026-4T-domiciliacion")).toBe(false);
+  });
+  it("si todo sale a 0, no sale el aviso de domiciliación", () => {
+    expect(avisosDeHoy("2027-01-24", new Set()).some((x) => x.clave === "2026-4T-domiciliacion")).toBe(false);
+  });
 });
 
 describe("formato y PDF", () => {

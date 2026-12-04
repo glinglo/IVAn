@@ -123,4 +123,56 @@ select iva_saldo_recuperado, iva_ultimo_periodo from ajustes;
 
 ## Notas de ejecución
 
-(Las rellena Claude Code, solo para la parte B.)
+Parte B ejecutada en `plan/cierre-4t`, en PR contra `wip/v0` (sin fusionar).
+
+**B1 — Aviso de domiciliación.** `DOMICILIACION_EXCEPCIONES` en `lib/fiscal.ts` (hoy solo tiene
+`"2026-4": "2027-01-27"`, que coincide con el valor por defecto). `avisosDeHoy` recibe un tercer
+parámetro `saleAIngresar` (por defecto `false`, para no romper otras llamadas); `lib/cron.ts` lo
+calcula cargando el libro del trimestre abierto y mirando si el 303 o el 130 salen a ingresar antes
+de llamar a `avisosDeHoy`.
+
+**B2 — Aviso de discrepancia.** Nuevo campo `c71Calculado` en `Modelo303` (lo que saldría con el
+arrastre real, sin pisar por lo presentado) y `discrepancias303()` en `lib/libro.ts`, que compara
+`presentaciones.importe` contra `c71Calculado` con un margen de 1 €. Añade el paso `revision303` a
+`siguientesPasos` (recorre el libro actual y, en enero, también el anterior) y, en
+`/impuestos/[anio]/[t]`, el aviso «IVAn calcula X» usa `c71Calculado` en vez de `c71` (que tras la
+parte B3 es trivialmente igual a lo presentado) y el umbral pasa a 1 € solo para el 303 (el 130
+sigue en 0,01 €, informativo). Con los datos reales de 2026 (1T a 3T), ninguno de los tres avisa:
+las diferencias están por debajo de 1 € de redondeo.
+
+**B3 — 303/390 con lo presentado y el saldo recuperado.** `modelo303` acepta `presentado303`,
+`ivaSaldoRecuperado` e `ivaUltimoPeriodo` en `DatosCalc` (todos opcionales, sin tocar los fixtures
+existentes). Si el trimestre está presentado, [110]/[78]/[87]/[71] son exactamente los presentados;
+si no, [110] del primer trimestre sin presentar del año suma `ivaSaldoRecuperado`, y si es el 4T con
+`ivaUltimoPeriodo === "devolver"`, [78] = [110], [87] = 0 y [71] = [46] − [110] (puede salir
+negativo, a devolver). `modelo390` suma `ivaSaldoRecuperado` a `ivaCompensarInicial` en [85] y
+reparte [97]/[98]/[662] según `ivaUltimoPeriodo` (por defecto, el de `ajustes`). `lib/libro.ts`
+carga `presentaciones.casillas` del 303 (con el mismo patrón tolerante que ya usa el resto del
+código si la migración de esa columna no está aplicada) y lo pasa como `presentado303`; también lee
+`ajustes.iva_saldo_recuperado` y `ajustes.iva_ultimo_periodo` (migración 013). Verificado contra el
+fixture real (`tests/fixtures/datos_2026.json`, que llega hasta octubre): usé los importes exactos
+que el propio fixture da para 1T–3T con sus casillas reales, y 752,97 € de saldo, para comprobar que
+`cuadra` sigue `true` en los tres escenarios (sin saldo, compensar, devolver) — no usé las cifras
+aproximadas de noviembre del plan porque el fixture no llega a esos meses; la lógica es la misma.
+
+**Panel y bot.** `/impuestos`: la tarjeta «A revisar en el cierre» pasa a «IVA a tu favor» (tono
+informativo, sin fondo de aviso) en cuanto `ajustes.iva_saldo_recuperado` tiene valor.
+`/impuestos/[anio]/4`: nota bajo las casillas con el importe que no se arrastró y, si
+`iva_ultimo_periodo === "devolver"`, la nota de solicitud de devolución con el IBAN. `/impuestos/[anio]/390`:
+`ultimo` por defecto viene de `ajustes.iva_ultimo_periodo` si no se pasa por la URL. El bot
+(`resumen` del 4T) incluye las mismas dos notas (`nota_saldo_iva`, `nota_devolucion`) en el JSON que
+ve el agente, para que las diga con sus palabras.
+
+**Comprobado:** `npm test` (207/207), `npx tsc --noEmit` limpio, `npm run build`, `npm run humo`
+(18/18 rutas) y `scripts/integracion/conversaciones.ts` (66/66) — todo contra el Postgres local de
+pruebas, con la migración 013 aplicada solo ahí por `reset-db.sh`. **No se ha tocado el Supabase
+real**: falta que Jose aplique `supabase/migrations/013_cierre_iva.sql` y el `update ajustes set
+iva_saldo_recuperado = 752.97, iva_ultimo_periodo = 'devolver' where id = 1;` a mano antes de
+fusionar.
+
+**Aviso operativo para Jose:** `iva_saldo_recuperado` se suma al primer trimestre sin presentar del
+año *sin memoria de si ya se usó*. Una vez presentado el 303 del 4T de 2026 con ese saldo aplicado,
+hay que poner `iva_saldo_recuperado` a `null` (o a 0) en `ajustes` — si se deja en 752,97 €, el 1T de
+2027 (el siguiente «primer trimestre sin presentar») lo volvería a sumar. No lo he corregido porque
+no está en el plan y el campo está pensado como «lo pendiente de aplicar ahora», no como un
+histórico; lo dejo apuntado para no improvisar.

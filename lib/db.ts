@@ -33,6 +33,13 @@ export interface Ajustes {
   afectacion_vivienda_pct: number | null;
   /** Lo que Jose quiere quedarse limpio al mes. Null = sin objetivo. */
   objetivo_neto_mensual: number | null;
+  /** Saldo de IVA a compensar que un 303 ya presentado no arrastró y se aplica en el primer
+   * trimestre sin presentar (2026: 752,97 €, acordado con la gestoría el 29/11/2026). Null o sin
+   * definir (migración 013 sin aplicar) = no aplica. */
+  iva_saldo_recuperado?: number | null;
+  /** Qué hacer con el resultado a favor del último trimestre del año sin presentar: "compensar"
+   * (como siempre) o "devolver" (pedir la devolución). Null o sin definir = "compensar". */
+  iva_ultimo_periodo?: "compensar" | "devolver" | null;
 }
 
 export interface Cliente {

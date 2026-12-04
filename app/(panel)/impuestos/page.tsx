@@ -94,6 +94,9 @@ export default async function Impuestos({
   const proximo130 = proximoFilas.find((f) => f.modelo === "130");
 
   const saldo = saldoIvaCompensar(todasPresentaciones.filter((p) => p.modelo === "303"));
+  // Si ya se ha acordado aplicar el saldo (ajustes.iva_saldo_recuperado), la tarjeta deja de ser
+  // un «a revisar»: ya está resuelto, se aplica en el 303 del 4T.
+  const saldoAplicado = libroActual.ajustes.iva_saldo_recuperado ?? null;
 
   const otrosAniosConDatos = aniosConPresentaciones.filter((a) => a !== anioFiltro);
   const maxPagado = Math.max(...pagadoPorAnio.map((x) => x.total), 1);
@@ -162,6 +165,32 @@ export default async function Impuestos({
     </tr>
   );
 
+  const tarjetaSaldo = (clase: string) =>
+    saldo &&
+    (saldoAplicado ? (
+      <Card className={clase}>
+        <h3 className="text-eyebrow text-tertiary">IVA a tu favor</h3>
+        <div className="text-body font-semibold">{euros(saldoAplicado)} se aplican en el 303 del 4T</div>
+        <p className="text-body">
+          No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}; se compensan en el 4T (acordado con la gestoría).
+        </p>
+        <a href={`/impuestos/${saldo.anio}/4`} className="text-link-secondary">
+          Ver el 4T ›
+        </a>
+      </Card>
+    ) : (
+      <Card className={`${clase} bg-badge-onhold`}>
+        <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
+        <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
+        <p className="text-body">
+          No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.{" "}
+          <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
+            Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
+          </a>
+        </p>
+      </Card>
+    ));
+
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title="Impuestos" subtitle={`Todo lo presentado y lo que te toca, desde ${primerAnio}`} />
@@ -190,20 +219,7 @@ export default async function Impuestos({
         </div>
       )}
 
-      <div className="lg:hidden">
-        {saldo && (
-          <Card className="gap-2 bg-badge-onhold">
-            <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-            <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
-            <p className="text-body">
-              No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.{" "}
-              <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
-                Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
-              </a>
-            </p>
-          </Card>
-        )}
-      </div>
+      <div className="lg:hidden">{tarjetaSaldo("gap-2")}</div>
 
       <Card className="gap-3">
         <h3 className="text-eyebrow text-tertiary">Pagado en {anioParaCifras}</h3>
@@ -322,16 +338,7 @@ export default async function Impuestos({
             </Card>
           )}
 
-          {saldo && (
-            <Card className="gap-2 bg-badge-onhold">
-              <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-              <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
-              <p className="text-body">No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.</p>
-              <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
-                Ver el {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio} ›
-              </a>
-            </Card>
-          )}
+          {tarjetaSaldo("gap-2")}
 
           {pagadoPorAnio.length > 0 && (
             <Card className="gap-3">

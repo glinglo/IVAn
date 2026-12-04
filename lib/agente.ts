@@ -6,7 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ai } from "./claude";
 import { db } from "./db";
 import { env } from "./env";
-import { hoyMadrid, rangoTrimestre, round2, trimestreDe } from "./fiscal";
+import { euros, hoyMadrid, rangoTrimestre, round2, trimestreDe } from "./fiscal";
 import { cargarLibro, contextoPasos, pygHasta, resumenTrimestre, siguientesPasos } from "./libro";
 import { modelo390 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
@@ -132,7 +132,23 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
         anio,
         trimestre: t,
         pyg_acumulado: pygHasta(libro, hasta),
-        m303: { resultado: m303.c71, devengado: m303.c27, deducible: m303.c45, base_21_casilla_07: m303.c07, cuota_21_casilla_09: m303.c09, servicios_ue: m303.c59, presentado: presentado("303") },
+        m303: {
+          resultado: m303.c71,
+          devengado: m303.c27,
+          deducible: m303.c45,
+          base_21_casilla_07: m303.c07,
+          cuota_21_casilla_09: m303.c09,
+          servicios_ue: m303.c59,
+          presentado: presentado("303"),
+          // Cierre del 4T de 2026: el saldo de IVA que no se arrastró en el 2T se aplica en el
+          // primer trimestre sin presentar, y si Jose pidió devolución en vez de compensar, se nota.
+          ...(t === 4 && !presentado("303") && libro.ajustes.iva_saldo_recuperado
+            ? { nota_saldo_iva: `Incluye ${euros(libro.ajustes.iva_saldo_recuperado)} de IVA que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).` }
+            : {}),
+          ...(t === 4 && !presentado("303") && libro.ajustes.iva_ultimo_periodo === "devolver" && m303.c71 < 0
+            ? { nota_devolucion: `Resultado a devolver: ${euros(-m303.c71)} a tu IBAN. Hacienda puede pedir justificarlo.` }
+            : {}),
+        },
         m130: {
           // El 130 no sale a devolver: a_ingresar nunca es negativo (es la [19], ya a 0 si el
           // resultado lo es). Si el resultado ([07]) es negativo, adelantado_de_mas dice cuánto se

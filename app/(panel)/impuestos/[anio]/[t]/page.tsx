@@ -87,12 +87,17 @@ export default async function Trimestre({
 
   // Lo que calcula IVAn, aparte de lo que se haya presentado (para la frase y para saber si difiere).
   let calculado: number | null = null;
+  // Para el 303, lo que calcularía IVAn con el arrastre real (c71Calculado), no lo que ya
+  // devuelve m303.c71 cuando el trimestre está presentado (que es lo presentado, por diseño: no
+  // serviría para comparar). Para el 130, el mismo valor que `calculado`.
+  let calculadoComparacion: number | null = null;
   let aIngresarGrande: number | null = null;
   let casillaGrande = "";
   let fraseGrande = "";
   let rawGrande: number | null = null; // el valor real (el 130 puede salir negativo: [07], nunca [19])
   if (modeloFinal === "303") {
     calculado = datos ? m303!.c71 : null;
+    calculadoComparacion = datos ? m303!.c71Calculado : null;
     // Si ya está presentado, manda lo presentado (lo que de verdad se pagó); si no, lo calculado.
     rawGrande = datos ? (presentadoEste ? p?.importe ?? calculado : calculado) : (p303?.importe ?? 0);
     aIngresarGrande = rawGrande;
@@ -100,6 +105,7 @@ export default async function Trimestre({
     fraseGrande = datos ? frase303(calculado!) : "";
   } else if (modeloFinal === "130") {
     calculado = datos ? m130!.c07 : null;
+    calculadoComparacion = calculado;
     rawGrande = datos ? (presentadoEste ? p?.importe ?? calculado : calculado) : (p130?.importe ?? 0);
     // El 130 no sale a devolver: si el resultado es negativo, se presenta tal cual en la [07], pero
     // la [19] (lo que de verdad se ingresa) es 0,00 €.
@@ -110,8 +116,28 @@ export default async function Trimestre({
 
   const adelantadoDeMas = modeloFinal === "130" && rawGrande !== null ? resultado130Mostrado(rawGrande).adelantadoDeMas : null;
 
+  // Aviso si lo presentado no cuadra con el arrastre real (más de 1 € en el 303; en el 130 se
+  // deja como antes, solo informativo: el 4T ya usa lo pagado de verdad).
+  const umbralDiferencia = modeloFinal === "303" ? 1 : 0.01;
   const difierePresentado =
-    datos && presentadoEste && calculado !== null && p?.importe !== null && p?.importe !== undefined && Math.abs(p.importe - calculado) > 0.01;
+    datos &&
+    presentadoEste &&
+    calculadoComparacion !== null &&
+    p?.importe !== null &&
+    p?.importe !== undefined &&
+    Math.abs(p.importe - calculadoComparacion) > umbralDiferencia;
+
+  // Notas del cierre del 4T: el saldo de IVA que no se arrastró en el 2T y, si toca, la solicitud
+  // de devolución. Solo en el 4T sin presentar todavía.
+  const esCierreSinPresentar = modeloFinal === "303" && datos && t === 4 && !presentadoEste;
+  const notaSaldo =
+    esCierreSinPresentar && libro.ajustes.iva_saldo_recuperado
+      ? `Incluye ${euros(libro.ajustes.iva_saldo_recuperado)} que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).`
+      : null;
+  const notaDevolucion =
+    esCierreSinPresentar && libro.ajustes.iva_ultimo_periodo === "devolver" && aIngresarGrande !== null && aIngresarGrande < 0
+      ? `Solicitud de devolución: ${euros(-aIngresarGrande)} a tu IBAN ${libro.ajustes.iban ?? "falta tu IBAN"}. Hacienda puede pedir justificarlo.`
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -156,9 +182,12 @@ export default async function Trimestre({
 
               {difierePresentado && (
                 <p className="text-body">
-                  IVAn calcula {euros(calculado!)}{modeloFinal === "130" ? " (cuenta tu cuota de autónomo como gasto)." : "."}
+                  IVAn calcula {euros(calculadoComparacion!)}{modeloFinal === "130" ? " (cuenta tu cuota de autónomo como gasto)." : "."}
                 </p>
               )}
+
+              {notaSaldo && <p className="text-body">{notaSaldo}</p>}
+              {notaDevolucion && <p className="text-body font-semibold">{notaDevolucion}</p>}
 
               <div className="h-px bg-separator" />
 

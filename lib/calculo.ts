@@ -44,6 +44,14 @@ export interface BienCalc {
   subvencion?: number;
 }
 
+/** Casillas clave del 303 tal como se presentó de verdad: 110, 78, 87 y 71. */
+export interface Presentado303Calc {
+  c110: number;
+  c78: number;
+  c87: number;
+  c71: number;
+}
+
 export interface DatosCalc {
   facturas: FacturaCalc[];
   gastos: GastoCalc[];
@@ -55,6 +63,18 @@ export interface DatosCalc {
   ivaCompensarInicial: number;
   /** % de la vivienda afecta a la actividad (censo 036). 0 si no trabaja en casa. */
   afectacionVivienda: number;
+  /** El 303 ya presentado de un trimestre, con sus casillas 110/78/87/71 tal cual constan en la
+   * Sede. `null` o sin definir si no se presentó o no se conocen sus casillas: entonces
+   * `modelo303` recalcula ese trimestre con los datos de IVAn. */
+  presentado303?: (anio: number, t: number) => Presentado303Calc | null;
+  /** Saldo de IVA a compensar que un 303 ya presentado no arrastró (p. ej. un error de la
+   * gestoría) y que se aplica en el [110] del primer trimestre del año sin presentar. 0 si no
+   * aplica. */
+  ivaSaldoRecuperado?: number;
+  /** Qué hacer con el resultado a favor del último trimestre del año, si ese trimestre es el
+   * primero sin presentar: "compensar" (como siempre) o "devolver" (pedir la devolución: [78] =
+   * [110] entero, [87] = 0). Por defecto "compensar". */
+  ivaUltimoPeriodo?: "compensar" | "devolver";
 }
 
 export const PCT_DIFICIL_JUSTIFICACION = 0.05;
@@ -311,6 +331,11 @@ export interface Modelo303 {
   c78: number; // compensación aplicada
   c87: number; // cuotas a compensar pendientes para periodos posteriores
   c71: number; // resultado (+ ingresar / − compensar o devolver)
+  /** El [71] que calcularía IVAn con el arrastre real (lo presentado de los trimestres
+   * anteriores, no lo que IVAn mismo habría calculado para ellos), antes de que, si este
+   * trimestre ya se presentó, mande lo presentado. Para comparar con lo presentado y avisar si no
+   * cuadra (B2): si este trimestre no está presentado, es el mismo valor que `c71`. */
+  c71Calculado: number;
   pendienteCompensar: number;
 }
 
@@ -348,14 +373,45 @@ export function modelo303(d: DatosCalc, anio: number, t: number): Modelo303 {
   const c46 = round2(c27 - c45);
   const c59 = suma(fs.filter((f) => f.tipo === "ue"), (f) => f.base);
   const c120 = suma(fs.filter((f) => f.tipo === "fuera_ue"), (f) => f.base);
-  const c110 = t === 1 ? d.ivaCompensarInicial : modelo303(d, anio, t - 1).pendienteCompensar;
-  const c78 = round2(Math.min(c110, Math.max(c46, 0)));
-  const c71 = round2(c46 - c78);
-  const c87 = round2(c110 - c78);
+
+  // Arrastre: lo que dejó el trimestre anterior de verdad (lo presentado si lo hay, si no lo que
+  // calcula IVAn), más el saldo recuperado si este es el primer trimestre del año sin presentar.
+  const presentado = d.presentado303?.(anio, t) ?? null;
+  const previosSinPresentar = Array.from({ length: t - 1 }, (_, i) => i + 1).some((tt) => !d.presentado303?.(anio, tt));
+  const primerSinPresentarDelAnio = !presentado && !previosSinPresentar;
+
+  let c110 = t === 1 ? d.ivaCompensarInicial : anterior303(d, anio, t - 1);
+  if (primerSinPresentarDelAnio) c110 = round2(c110 + (d.ivaSaldoRecuperado ?? 0));
+
+  let c78 = round2(Math.min(c110, Math.max(c46, 0)));
+  let c71Calculado = round2(c46 - c78);
+  let c87 = round2(c110 - c78);
+
+  if (t === 4 && primerSinPresentarDelAnio && d.ivaUltimoPeriodo === "devolver") {
+    c78 = c110;
+    c87 = 0;
+    c71Calculado = round2(c46 - c110);
+  }
+
+  const c71 = presentado ? presentado.c71 : c71Calculado;
+  if (presentado) {
+    c110 = presentado.c110;
+    c78 = presentado.c78;
+    c87 = presentado.c87;
+  }
+
   return {
-    anio, t, c07, c09, c10, c11, c12, c13, c27, c28, c29, c36, c37, c45, c46, c59, c120, c110, c78, c87, c71,
-    pendienteCompensar: round2(c110 - c78 + Math.max(0, -c46)),
+    anio, t, c07, c09, c10, c11, c12, c13, c27, c28, c29, c36, c37, c45, c46, c59, c120, c110, c78, c87, c71, c71Calculado,
+    pendienteCompensar: round2(c87 + Math.max(0, -c71)),
   };
+}
+
+/** Lo que de verdad deja el trimestre `t` de `anio` para el siguiente: el [87] presentado (o
+ * calculado, si no se presentó) más lo que dejó «a compensar» ([71] negativo). */
+function anterior303(d: DatosCalc, anio: number, t: number): number {
+  const presentado = d.presentado303?.(anio, t) ?? null;
+  if (presentado) return round2(presentado.c87 + Math.max(0, -presentado.c71));
+  return modelo303(d, anio, t).pendienteCompensar;
 }
 
 // ---------- Modelo 349 ----------
@@ -448,7 +504,7 @@ function tipoSoportado(g: GastoCalc): 4 | 10 | 21 {
   throw new Error(`Gasto de ${g.proveedor ?? "?"} del ${g.fecha} con IVA del ${pct} %: el 390 de IVAn solo contempla 4, 10 y 21 %`);
 }
 
-export function modelo390(d: DatosCalc, anio: number, ultimo: "compensar" | "devolver" = "compensar"): Modelo390 {
+export function modelo390(d: DatosCalc, anio: number, ultimo: "compensar" | "devolver" = d.ivaUltimoPeriodo ?? "compensar"): Modelo390 {
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
   const fs = d.facturas.filter((f) => enRango(f.fecha, desde, hasta));
@@ -493,8 +549,10 @@ export function modelo390(d: DatosCalc, anio: number, ultimo: "compensar" | "dev
   const c65 = round2(c47 - c64);
 
   // Resultado: las cuotas del año anterior que se aplican primero (85) y lo que dejaron los 303.
-  const inicial = d.ivaCompensarInicial;
-  const c85 = round2(Math.min(inicial, suma(ts, (t) => t.c78)));
+  // El arrastre de años anteriores incluye el inicial y el saldo recuperado (B3): ambos son
+  // cuotas de antes de este año, de la misma clase que la [85].
+  const arrastreAnioAnterior = round2(d.ivaCompensarInicial + (d.ivaSaldoRecuperado ?? 0));
+  const c85 = round2(Math.min(arrastreAnioAnterior, suma(ts, (t) => t.c78)));
   const c84 = c65;
   const c86 = round2(c84 - c85);
   const t4 = ts[3];
@@ -502,7 +560,7 @@ export function modelo390(d: DatosCalc, anio: number, ultimo: "compensar" | "dev
   const negativoUltimo = round2(Math.max(-t4.c71, 0));
   const c97 = ultimo === "compensar" ? negativoUltimo : 0;
   const c98 = ultimo === "devolver" ? negativoUltimo : 0;
-  const c662 = round2(Math.max(0, t4.c87 - (inicial - c85)));
+  const c662 = round2(Math.max(0, t4.c87 - (arrastreAnioAnterior - c85)));
 
   const c99 = c05;
   const c103 = suma(fs.filter((f) => f.tipo === "ue"), (f) => f.base);
