@@ -94,7 +94,20 @@ Los PDF de las facturas de IVAn se regeneran al pedirlos; los originales de gast
 npm test                                         # reglas fiscales y cálculo
 scripts/integracion/reset-db.sh                  # Postgres local en :54322
 POSTGREST_BIN=… scripts/integracion/arrancar.sh  # PostgREST en :3001
-npx tsx scripts/integracion/conversaciones.ts    # 54 conversaciones simuladas
+npx tsx scripts/integracion/conversaciones.ts    # conversaciones simuladas (bot + Telegram + Claude)
 ```
 
 La restauración de la copia puede tardar unos 20 s: borra la base y espera a que PostgREST se reconecte solo.
+
+### Prueba de humo del panel
+
+`npm run humo` (`scripts/humo.ts`) comprueba que las páginas del panel abren de verdad, sin un
+navegador: reinicia el Postgres de pruebas, arranca el servidor simulado de
+`scripts/integracion/fakes.ts` (hace de Supabase delante de PostgREST), compila y arranca Next con
+un `PANEL_SECRET` inventado en la propia línea de comandos —**nunca** el de `.env.local`— y firma
+una cookie de sesión con el algoritmo de `lib/sesion.ts`. Con esa cookie, hace `curl` a todas las
+páginas del panel y falla (exit 1) si alguna no da `200`. Si ya hay un PostgREST corriendo en el
+:3001, lo reutiliza; si no, lo arranca él mismo (necesita `POSTGREST_BIN` si el binario no está en
+el `PATH`) y lo para al terminar.
+
+Añadir una ruta nueva a la lista (`RUTAS`, en `scripts/humo.ts`) al añadir una página al panel.

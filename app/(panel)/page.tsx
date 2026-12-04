@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Badge, Card, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { Landmark, Receipt, Target, TrendingDown, Users } from "lucide-react";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, contextoPasos, dependencia, siguientesPasos } from "@/lib/libro";
@@ -57,6 +58,10 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     cargarAniosConDatos(anioActual),
     cargarHistoricoIngresos(),
   ]);
+
+  // Un año sin facturas ni gastos en IVAn (p. ej. llegando desde el filtro de Impuestos, que admite
+  // "todos" y años sin datos): el año en curso, no una pantalla vacía con el selector sin opción.
+  if (anio !== anioActual && !anios.includes(anio)) redirect("/");
 
   const pasos = siguientesPasos(ctx);
   const { destacado, resto } = clasificarAvisos(pasos, hoy);
@@ -128,14 +133,14 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                     <Meter
                       aria-label={`${pctObjetivo} % de tu objetivo de ${eurosSinCentimos(objetivo)} al mes`}
                       value={Math.max(0, Math.min(1, b.alMes / objetivo))}
-                      tone={b.alMes >= objetivo ? "success" : "warning"}
+                      tone={b.alMes >= objetivo ? "success" : "brand"}
                     />
                     <div className="flex items-center justify-between text-caption">
                       <span className="text-tertiary">{pctObjetivo} % de tu objetivo de {eurosSinCentimos(objetivo)} al mes</span>
                       {b.alMes >= objetivo ? (
                         <span className="text-alert-success-fg font-medium">Lo cumples</span>
                       ) : (
-                        <span className="text-alert-warning-fg font-medium">Faltan {eurosSinCentimos(round2(objetivo - b.alMes))}</span>
+                        <span className="text-secondary font-medium">Faltan {eurosSinCentimos(round2(objetivo - b.alMes))}</span>
                       )}
                     </div>
                   </div>
