@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Badge, Button, Card, CardHeader, Meter, NoticeStrip, PageHeader, StackedBar } from "@glinglo/vela-ds";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, dependencia, proximaFactura, type FacturaLista } from "@/lib/libro";
 import { euros, eurosSinCentimos, fechaES, hoyMadrid, nombreMes, pct, rangoTrimestre, trimestreDe } from "@/lib/fiscal";
@@ -38,6 +39,10 @@ export default async function Ventas({
   const trimestreEnCurso = periodo !== null && !anioCerrado && periodo === tHoy;
 
   const [libro, historico, anios] = await Promise.all([cargarLibro(anio), cargarHistoricoIngresos(), cargarAniosConDatos(anioActual)]);
+
+  // Un año sin facturas en IVAn (p. ej. llegando desde el filtro de Impuestos): el año en curso.
+  if (anio !== anioActual && !anios.includes(anio)) redirect("/ventas");
+
   const facturas = libro.facturas.filter((f) => !periodo || trimestreDe(f.fecha).t === periodo);
   const base = facturas.reduce((s, f) => s + f.base, 0);
 

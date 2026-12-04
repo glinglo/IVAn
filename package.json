@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "set-webhook": "tsx --env-file=.env.local scripts/set-webhook.ts",
-    "sample-invoice": "tsx scripts/sample-invoice.ts"
+    "sample-invoice": "tsx scripts/sample-invoice.ts",
+    "humo": "tsx scripts/humo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

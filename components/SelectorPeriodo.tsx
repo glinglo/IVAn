@@ -50,5 +50,8 @@ export function SelectorPeriodo({
     else router.push(ruta);
   };
 
-  return <Dropdown aria-label="Periodo" value={valorActual} options={opciones} onSelect={(o) => navegar(o.value)} />;
+  // `placeholder` es una red de seguridad: si `anio` no estuviera en `anios` (no debería, las
+  // páginas redirigen antes a un año con datos), el desplegable enseña la etiqueta en vez del
+  // «Select an option» de Vela.
+  return <Dropdown aria-label="Periodo" value={valorActual} placeholder={etiqueta} options={opciones} onSelect={(o) => navegar(o.value)} />;
 }
