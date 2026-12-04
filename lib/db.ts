@@ -34,9 +34,12 @@ export interface Ajustes {
   /** Lo que Jose quiere quedarse limpio al mes. Null = sin objetivo. */
   objetivo_neto_mensual: number | null;
   /** Saldo de IVA a compensar que un 303 ya presentado no arrastró y se aplica en el primer
-   * trimestre sin presentar (2026: 752,97 €, acordado con la gestoría el 29/11/2026). Null o sin
-   * definir (migración 013 sin aplicar) = no aplica. */
+   * trimestre sin presentar del año iva_saldo_recuperado_anio (2026: 752,97 €, acordado con la
+   * gestoría el 29/11/2026). Null o sin definir (migración 013 sin aplicar) = no aplica. */
   iva_saldo_recuperado?: number | null;
+  /** Año en el que se aplica iva_saldo_recuperado (2026). Fuera de ese año no cuenta, así no hace
+   * falta acordarse de borrarlo tras presentar el 4T. */
+  iva_saldo_recuperado_anio?: number | null;
   /** Qué hacer con el resultado a favor del último trimestre del año sin presentar: "compensar"
    * (como siempre) o "devolver" (pedir la devolución). Null o sin definir = "compensar". */
   iva_ultimo_periodo?: "compensar" | "devolver" | null;

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Badge, Button, Card, CardHeader, CopyValue, ListGroup, ListItem, PageHeader } from "@glinglo/vela-ds";
-import { cargarLibro, resumenTrimestre, sinDatos, type Casillas303 } from "@/lib/libro";
+import { cargarLibro, ivaSaldoRecuperadoDe, resumenTrimestre, sinDatos, type Casillas303 } from "@/lib/libro";
 import { euros, fechaES, formatoSede, plazoTrimestral } from "@/lib/fiscal";
 import { frase130, frase303, resultado130Mostrado } from "@/lib/impuestos";
 import { PestanasModelo } from "@/components/PestanasModelo";
@@ -129,10 +129,11 @@ export default async function Trimestre({
 
   // Notas del cierre del 4T: el saldo de IVA que no se arrastró en el 2T y, si toca, la solicitud
   // de devolución. Solo en el 4T sin presentar todavía.
+  const saldoRecuperado = ivaSaldoRecuperadoDe(libro.ajustes, anio);
   const esCierreSinPresentar = modeloFinal === "303" && datos && t === 4 && !presentadoEste;
   const notaSaldo =
-    esCierreSinPresentar && libro.ajustes.iva_saldo_recuperado
-      ? `Incluye ${euros(libro.ajustes.iva_saldo_recuperado)} que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).`
+    esCierreSinPresentar && saldoRecuperado
+      ? `Incluye ${euros(saldoRecuperado)} que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).`
       : null;
   const notaDevolucion =
     esCierreSinPresentar && libro.ajustes.iva_ultimo_periodo === "devolver" && aIngresarGrande !== null && aIngresarGrande < 0

@@ -6,6 +6,13 @@ import { diasEntre, euros, hoyMadrid, mesAnterior, nombreMes, plazoTrimestral, r
 import { modoParalelo } from "./externas";
 import type { CategoriaGasto } from "./categorias";
 
+/** El saldo de IVA recuperado (ajustes.iva_saldo_recuperado) solo cuenta en su año
+ * (ajustes.iva_saldo_recuperado_anio): así no hace falta acordarse de borrarlo tras presentar el
+ * 4T de ese año para que no se vuelva a aplicar el año siguiente. */
+export function ivaSaldoRecuperadoDe(ajustes: Ajustes, anio: number): number {
+  return anio === ajustes.iva_saldo_recuperado_anio ? Number(ajustes.iva_saldo_recuperado ?? 0) : 0;
+}
+
 export interface FacturaLista {
   id: string;
   numero: string;
@@ -173,7 +180,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     ivaCompensarInicial: Number(ajustes.iva_compensar_inicial ?? 0),
     afectacionVivienda: Number(ajustes.afectacion_vivienda_pct ?? 0),
     presentado303: (a, t) => (a === anio ? casillasPorTrimestre.get(t) ?? null : null),
-    ivaSaldoRecuperado: Number(ajustes.iva_saldo_recuperado ?? 0),
+    ivaSaldoRecuperado: ivaSaldoRecuperadoDe(ajustes, anio),
     ivaUltimoPeriodo: ajustes.iva_ultimo_periodo ?? "compensar",
   };
   return {

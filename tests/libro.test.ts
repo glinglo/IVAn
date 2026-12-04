@@ -4,6 +4,7 @@ import {
   cuandoPaso,
   dependencia,
   irpfACuenta,
+  ivaSaldoRecuperadoDe,
   proximaFactura,
   rangoAniosDesde,
   siguientesPasos,
@@ -262,6 +263,22 @@ describe("discrepancias303 y el paso revision303", () => {
     });
     const pasos = siguientesPasos(ctx({ hoy: "2027-01-15", libro: libro({ anio: 2027 }), libroAnterior: anterior }));
     expect(pasos.find((p) => p.clave === "revision303")?.href).toBe("/impuestos/2026/1");
+  });
+});
+
+describe("ivaSaldoRecuperadoDe", () => {
+  it("con el saldo de 752,97 € de 2026, el 4T de 2026 lo suma", () => {
+    const a = ajustes({ iva_saldo_recuperado: 752.97, iva_saldo_recuperado_anio: 2026 });
+    expect(ivaSaldoRecuperadoDe(a, 2026)).toBe(752.97);
+  });
+
+  it("el 1T de 2027 no lo suma: no hace falta borrarlo tras presentar el 4T de 2026", () => {
+    const a = ajustes({ iva_saldo_recuperado: 752.97, iva_saldo_recuperado_anio: 2026 });
+    expect(ivaSaldoRecuperadoDe(a, 2027)).toBe(0);
+  });
+
+  it("sin iva_saldo_recuperado_anio (migración 013 sin aplicar), no cuenta en ningún año", () => {
+    expect(ivaSaldoRecuperadoDe(ajustes(), 2026)).toBe(0);
   });
 });
 

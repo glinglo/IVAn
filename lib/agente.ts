@@ -7,7 +7,7 @@ import { ai } from "./claude";
 import { db } from "./db";
 import { env } from "./env";
 import { euros, hoyMadrid, rangoTrimestre, round2, trimestreDe } from "./fiscal";
-import { cargarLibro, contextoPasos, pygHasta, resumenTrimestre, siguientesPasos } from "./libro";
+import { cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, resumenTrimestre, siguientesPasos } from "./libro";
 import { modelo390 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
 import { prepararBorrador } from "./facturacion";
@@ -140,10 +140,11 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
           cuota_21_casilla_09: m303.c09,
           servicios_ue: m303.c59,
           presentado: presentado("303"),
-          // Cierre del 4T de 2026: el saldo de IVA que no se arrastró en el 2T se aplica en el
-          // primer trimestre sin presentar, y si Jose pidió devolución en vez de compensar, se nota.
-          ...(t === 4 && !presentado("303") && libro.ajustes.iva_saldo_recuperado
-            ? { nota_saldo_iva: `Incluye ${euros(libro.ajustes.iva_saldo_recuperado)} de IVA que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).` }
+          // Cierre del 4T: el saldo de IVA que no se arrastró en el 2T se aplica en el primer
+          // trimestre sin presentar, y si Jose pidió devolución en vez de compensar, se nota.
+          // iva_saldo_recuperado solo cuenta en su año (iva_saldo_recuperado_anio).
+          ...(t === 4 && !presentado("303") && ivaSaldoRecuperadoDe(libro.ajustes, anio) > 0
+            ? { nota_saldo_iva: `Incluye ${euros(ivaSaldoRecuperadoDe(libro.ajustes, anio))} de IVA que no se arrastraron en el 303 del 2T (acordado con la gestoría el 29/11/2026).` }
             : {}),
           ...(t === 4 && !presentado("303") && libro.ajustes.iva_ultimo_periodo === "devolver" && m303.c71 < 0
             ? { nota_devolucion: `Resultado a devolver: ${euros(-m303.c71)} a tu IBAN. Hacienda puede pedir justificarlo.` }

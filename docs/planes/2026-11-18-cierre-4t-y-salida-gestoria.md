@@ -170,9 +170,9 @@ real**: falta que Jose aplique `supabase/migrations/013_cierre_iva.sql` y el `up
 iva_saldo_recuperado = 752.97, iva_ultimo_periodo = 'devolver' where id = 1;` a mano antes de
 fusionar.
 
-**Aviso operativo para Jose:** `iva_saldo_recuperado` se suma al primer trimestre sin presentar del
-año *sin memoria de si ya se usó*. Una vez presentado el 303 del 4T de 2026 con ese saldo aplicado,
-hay que poner `iva_saldo_recuperado` a `null` (o a 0) en `ajustes` — si se deja en 752,97 €, el 1T de
-2027 (el siguiente «primer trimestre sin presentar») lo volvería a sumar. No lo he corregido porque
-no está en el plan y el campo está pensado como «lo pendiente de aplicar ahora», no como un
-histórico; lo dejo apuntado para no improvisar.
+**Revisión del PR #34:** `iva_saldo_recuperado` ya no depende de acordarse de borrarlo. Nueva
+columna `ajustes.iva_saldo_recuperado_anio` (el año al que corresponde, 2026) y la función pura
+`ivaSaldoRecuperadoDe(ajustes, anio)` en `lib/libro.ts`, que solo lo cuenta si `anio` coincide con
+ella; se usa en `cargarLibro` y en las notas del panel (`/impuestos`, `/impuestos/[anio]/4`) y del
+bot. Así, el 1T de 2027 no vuelve a sumar los 752,97 € del 4T de 2026 aunque nadie toque el dato.
+Test en `tests/libro.test.ts` (`describe("ivaSaldoRecuperadoDe")`).

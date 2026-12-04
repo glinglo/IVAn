@@ -6,6 +6,7 @@ import {
   cargarPagadoPorAnio,
   cargarTodasLasPresentaciones,
   irpfACuenta,
+  ivaSaldoRecuperadoDe,
   sinDatos,
   type Libro,
 } from "@/lib/libro";
@@ -95,8 +96,9 @@ export default async function Impuestos({
 
   const saldo = saldoIvaCompensar(todasPresentaciones.filter((p) => p.modelo === "303"));
   // Si ya se ha acordado aplicar el saldo (ajustes.iva_saldo_recuperado), la tarjeta deja de ser
-  // un «a revisar»: ya está resuelto, se aplica en el 303 del 4T.
-  const saldoAplicado = libroActual.ajustes.iva_saldo_recuperado ?? null;
+  // un «a revisar»: ya está resuelto, se aplica en el 303 del 4T. Solo en el año al que corresponde
+  // (iva_saldo_recuperado_anio); si no, sigue siendo pendiente de revisar.
+  const saldoAplicado = ivaSaldoRecuperadoDe(libroActual.ajustes, anioActual) || null;
 
   const otrosAniosConDatos = aniosConPresentaciones.filter((a) => a !== anioFiltro);
   const maxPagado = Math.max(...pagadoPorAnio.map((x) => x.total), 1);
