@@ -209,6 +209,22 @@ export function pygHasta(libro: Libro, hasta: string) {
   return pyg(libro.datos, hasta);
 }
 
+/**
+ * Cuánto se adelantó de más del 130 en los trimestres anteriores a `t`: lo que de verdad se pagó
+ * (o, si no se conoce, lo que calcula IVAn) por encima de lo que IVAn habría calculado sin usar
+ * esos pagos reales (`pagado130 = () => null`). Ambas sumas son el [05] de `modelo130(d, anio, t)`
+ * con y sin pagos reales, así que no hace falta sumar trimestre a trimestre. `null` si es el 1T (no
+ * hay anteriores) o la diferencia no pasa de 1 €.
+ */
+export function adelantadoAnteriores(libro: Libro, t: number): { importe: number; rango: string } | null {
+  if (t <= 1) return null;
+  const real = modelo130(libro.datos, libro.anio, t).c05;
+  const sinPagosReales = modelo130({ ...libro.datos, pagado130: () => null }, libro.anio, t).c05;
+  const importe = round2(real - sinPagosReales);
+  if (importe <= 1) return null;
+  return { importe, rango: t - 1 === 1 ? "1T" : `1T-${t - 1}T` };
+}
+
 export interface Discrepancia303 {
   anio: number;
   trimestre: number;

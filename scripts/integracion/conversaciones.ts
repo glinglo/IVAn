@@ -195,6 +195,35 @@ async function main() {
     await mensaje("¿cómo va el trimestre?");
   });
 
+  await caso("«¿cómo queda el 4T?» responde con el texto claro de textoTrimestre, sin **", async () => {
+    // Reproduce el cierre del 4T (ver tests/calculo.test.ts): las casillas reales del 1T a 3T y el
+    // saldo de 752,97 € que la gestoría no arrastró en el 2T, pidiendo la devolución en vez de
+    // compensar. Así el 4T sale a devolver (303) y a la vez a pagar (130), como en el plan de la H.1.
+    const casillas1T = { "110": 755.53, "78": 0, "87": 755.53, "71": -2.42 };
+    const casillas2T = { "110": 2.42, "78": 0, "87": 2.42, "71": -0.42 };
+    const casillas3T = { "110": 2.84, "78": 2.84, "87": 0, "71": 207.46 };
+    await db().from("presentaciones").update({ casillas: casillas1T }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", 1);
+    await db().from("presentaciones").update({ casillas: casillas2T }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", 2);
+    await db().from("presentaciones").update({ casillas: casillas3T }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", 3);
+    await db().from("ajustes").update({ iva_saldo_recuperado: 752.97, iva_saldo_recuperado_anio: 2026, iva_ultimo_periodo: "devolver" }).eq("id", 1);
+
+    let r: any;
+    F.guionClaude.push(agente(usar("resumen", { anio: 2026, trimestre: 4 })), (p) => {
+      r = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto(r.texto)]; // el SISTEMA pide copiar el campo `texto` de `resumen` tal cual
+    });
+    await mensaje("¿cómo queda el 4T?");
+    assert.match(r.texto, /te devuelven/);
+    assert.match(r.texto, /pagas/);
+    assert.match(ultimoTexto(), /te devuelven/);
+    assert.match(ultimoTexto(), /pagas/);
+    assert.ok(!ultimoTexto().includes("**"), `no debe quedar ** sin convertir: ${ultimoTexto()}`);
+
+    // Deja el estado como estaba, para no afectar a los casos siguientes.
+    await db().from("ajustes").update({ iva_saldo_recuperado: null, iva_saldo_recuperado_anio: null, iva_ultimo_periodo: "compensar" }).eq("id", 1);
+    for (const t of [1, 2, 3]) await db().from("presentaciones").update({ casillas: null }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", t);
+  });
+
   await caso("La segunda consulta lleva el historial de la primera", async () => {
     let p: any;
     F.guionClaude.push((x) => {

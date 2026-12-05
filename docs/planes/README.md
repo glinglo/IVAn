@@ -31,6 +31,7 @@ Reglas:
 | [Rediseño del panel con Vela (fases A–E)](2026-11-23-rediseno-del-panel.md) | Aprobado | 2 (después de Vela 0.3.0) |
 | [Subvención del Mac (Kit Digital «Puesto de trabajo seguro»)](2026-11-25-subvencion-del-mac.md) | Aprobado | 1 (antes del cierre del 4T) |
 | [Panel v4: tu negocio en un vistazo, menú en móvil, Impuestos con filtros y campo de titular (fases G.1–G.4)](2026-11-25-panel-v4-y-titular.md) | Aprobado | 2 |
+| [Respuestas claras del bot, previsión del trimestre y Renta estimada (fases H.1–H.3)](2026-12-05-respuestas-claras-prevision-y-renta.md) | Aprobado | 1 |
 | [Suministros de casa (luz, agua, gas, teléfono, internet) y gastos que llegan tarde](2026-11-30-suministros-de-casa.md) | Aprobado | 1 (antes del cierre del 4T) |
 | [Cierre del 4T de 2026 y salida de la gestoría (avisos, 303 del 4T y 390 con lo presentado y el saldo de 752,97 €)](2026-11-18-cierre-4t-y-salida-gestoria.md) | Aprobado | 1 (antes del 15/01/2027) |
 

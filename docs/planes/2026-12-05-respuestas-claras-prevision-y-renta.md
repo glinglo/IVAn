@@ -1,0 +1,237 @@
+# Respuestas claras del bot, previsión del trimestre y Renta estimada
+
+Estado: **Aprobado** (Jose, 05/12/2026)
+05/12/2026 · Plan de Claude (proyecto IVAn)
+
+**Se ejecuta por fases:** H.1 → H.2 → H.3, una por sesión de Claude Code y un PR por fase contra `wip/v0`. Este plan va en la rama `plan/respuestas-claras-h1`, donde se hace la H.1. Las siguientes, en `plan/respuestas-claras-h2` y `-h3`, cada una desde `wip/v0` con la anterior ya fusionada.
+
+## Por qué
+
+El 05/12 Jose preguntó al bot «¿cómo queda el 4T?» y recibió devengado, deducible, rendimiento acumulado y pagos anteriores, con los `**` del Markdown a la vista. Su conclusión: «al leer el mensaje no sé cuánto voy a pagar de cada modelo». Después, al comparar con lo que pagaba con la gestoría, surgieron tres preguntas que IVAn tendría que contestar solo:
+
+1. **¿Cuánto pago o me devuelven de cada modelo?** Una línea por modelo, en lenguaje llano.
+2. **¿Y al final del trimestre?** A 5 de diciembre falta la factura de diciembre (≈ 3.060 €), y el 130 pasa de ≈ 21 € a ≈ 570 €.
+3. **¿Me va a dar un susto la Renta?** Jose prefiere pagar a cuenta durante el año a llevarse una sorpresa en junio. Con sus números de 2026, la Renta sale **a devolver ≈ 281 €**. El 7.744 € de la Renta 2025 vino casi entero de ≈ 38.000 € por la venta de una empresa (base del ahorro), no de la actividad.
+
+## Decisiones (Jose, 05/12/2026)
+
+- **El 130 se sigue calculando bien**, con la cuota de autónomo como gasto (casilla 02). No se paga de más a propósito: IVAn estima la Renta y dice cuánto apartar.
+- **IVAn hace previsiones:** del trimestre en curso y del año, a partir de lo que se repite (clientes y suscripciones). Esto cambia la decisión del 23/11 «sin proyección de cierre de año». Toda previsión se marca con «≈» y dice qué ha supuesto.
+- **Ingresos fuera de la actividad** (dividendos, venta de acciones o de un piso, intereses): Jose se los cuenta al bot y entran en la Renta estimada.
+
+## Lo que NO cambia
+
+- `lib/calculo.ts`: los modelos 303, 130, 349 y 390 se calculan igual. La previsión solo les pasa más datos.
+- Lo que se presenta: las casillas de las páginas del trimestre y del 390 siguen siendo las de los datos reales, nunca las de la previsión.
+- Regla técnica de Vela en páginas de servidor (sin funciones a componentes de Vela) y solo tokens de Vela, sin colores hex.
+
+---
+
+## Fase H.1 · Respuestas claras sobre impuestos (y sin `**`)
+
+### El texto de un trimestre: `lib/textoBot.ts` (nuevo), con tests en `tests/textoBot.test.ts`
+
+`textoTrimestre(r: DatosTextoTrimestre): string` es una función pura. Recibe las cifras ya calculadas y devuelve el mensaje. Formato (con los datos reales del 05/12):
+
+```
+4T de 2026 · hasta hoy
+🟢 303 (IVA): te devuelven 785,00 € (incluye 752,97 € del 2T)
+🔴 130 (IRPF): pagas 21,07 € (en 1T-3T adelantaste 802,96 € de más; se descuentan aquí)
+⚪ 349: informativo, sin pago
+⚪ 390: resumen del año, sin pago
+Se presenta del 1 de enero al 1 de febrero. Domiciliación hasta el 27/01.
+¿Quieres el detalle con las casillas?
+```
+
+**Reglas por modelo:**
+- **303:**
+  - [71] > 0 → 🔴 «pagas X»;
+  - < 0 con «devolver» (4T) → 🟢 «te devuelven X»;
+  - < 0 en los demás casos → 🟡 «a compensar X (se descuenta en el siguiente)»;
+  - 0 → ⚪ «sin pago».
+  - Si `ivaSaldoRecuperadoDe` > 0 en ese trimestre: «(incluye X € del 2T)».
+- **130:** `resultado130Mostrado(c07)`.
+  - > 0 → 🔴 «pagas X»; 0 → ⚪ «sin pago».
+  - Si `adelantadoDeMas`: «adelantaste X € de más: se recupera en la Renta».
+  - **Línea de lo adelantado:** si los 130 presentados de los trimestres anteriores suman más de 1 € por encima de los que calcula IVAn sin pagos reales (`modelo130` con `pagado130 = () => null`), añadir «(en 1T-3T adelantaste X € de más; se descuentan aquí)». Con los datos de hoy: 4.433,46 − (1.218,51 + 1.271,69 + 1.140,30) ≈ 802,96 €. Calcularlo, no copiar la cifra.
+- **349:** «informativo, sin pago» si tiene líneas; si no tiene, no sale.
+- **390:** solo en el 4T: «resumen del año, sin pago».
+- **Presentados:** si un modelo ya está presentado, «presentado el dd/mm: pagaste X / te devuelven X», sin emoji de estado.
+- **Plazo:**
+  - «Se presenta del {apertura} al {fin}». Si algo sale a pagar, también «Domiciliación hasta el {finDomiciliacion}».
+  - Si el plazo ya está abierto, «Quedan N días».
+  - Si todo está presentado, nada.
+- **Cabecera:** «{t}T de {año} · hasta hoy» si el trimestre está en curso; «{t}T de {año}» si está cerrado.
+- `DatosTextoTrimestre` tiene campos opcionales `prevision` (H.2) y `renta` (H.3). Con ellos, la función añade una línea (ver esas fases); sin ellos, no la añade.
+
+### El bot
+
+- **Herramienta `resumen`** (`lib/agente.ts`): además de lo de ahora, devuelve `texto: textoTrimestre(...)`.
+- **`SISTEMA`:**
+  - «Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo `texto` de `resumen` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado y el deducible, solo si pide el detalle.»
+  - «En Telegram puedes usar **negrita**; nada de tablas ni de títulos con #.»
+- **Formato en Telegram:**
+  - Nueva `aHtmlTelegram(texto)` en `lib/texto.ts`:
+    - escapa `&`, `<` y `>`;
+    - convierte `**x**` en `<b>x</b>` y `` `x` `` en `<code>x</code>`;
+    - quita los `#` de inicio de línea.
+  - Las respuestas del agente (la de `lib/bot.ts` línea ~246 y cualquier otra que mande texto del agente) van con `parse_mode: "HTML"`.
+  - Si Telegram rechaza el HTML («can't parse entities»), se reenvía en texto plano sin los `**`.
+  - Tests de `aHtmlTelegram`: negrita, código, `<` y `&` en el texto, y `**` sin cerrar (queda literal y escapado).
+
+### Comprueba
+
+- Tests de `textoTrimestre`:
+  - el caso de arriba;
+  - un 3T presentado («presentado el 15/10: pagaste 207,46 € / 1.399,14 €»);
+  - un trimestre con el 303 a compensar;
+  - un trimestre sin 349.
+- Integración: en la conversación «¿cómo queda el 4T?», la respuesta contiene «te devuelven» y «pagas», y no contiene `**`. Añadir la conversación a `scripts/integracion/conversaciones.ts`.
+- `npm test`, typecheck, build, `npm run humo` y la integración en el Mac de Jose.
+- Jose lo prueba en Telegram después de fusionar.
+
+---
+
+## Fase H.2 · Previsión a fin de trimestre (y de año)
+
+### `lib/prevision.ts` (nuevo, puro), con tests en `tests/prevision.test.ts`
+
+`prevision(libro: Libro, hasta: string, hoy: string): { datos: DatosCalc; supuestos: Supuesto[] }` devuelve los datos del libro más filas estimadas para los meses que faltan, desde el mes en curso incluido hasta `hasta` (fin del trimestre o del año):
+
+- **Facturas:**
+  - Un **cliente recurrente** es el facturado en al menos 2 de los 3 meses anteriores al mes en curso (el mismo criterio que `suscripciones`).
+  - Por cada mes que falta sin factura a ese cliente, una factura con la base, el tipo, el IVA y la retención de su última factura, con fecha el último día del mes.
+  - Hoy: Zapflow, 3.060 € en diciembre. Volta no es recurrente.
+- **Gastos:**
+  - Las suscripciones activas de `suscripciones(...)` (`lib/recordatorios.ts`).
+  - Por cada mes que falta sin gasto de ese proveedor, un gasto que copia el último de ese proveedor (base, tipo, IVA, desglose y **`uso`**, para que la luz e internet sigan contando al 20,15 %), con fecha en ese mes.
+- **Cuota de autónomo:** ya sale de `cuotaMes`.
+- **`supuestos`:** lista legible de lo añadido: `{ tipo: "factura" | "gasto", nombre, mes, base }`. El texto la resume: «Supone: factura de diciembre a Zapflow (3.060 €) y N suscripciones (≈ X €)».
+- **Trimestre o año ya cerrados:** sin supuestos; se devuelven los datos reales tal cual.
+
+### Dónde se ve
+
+- **`textoTrimestre`** (si el trimestre está en curso y hay supuestos), justo después de la línea del modelo que cambia:
+  - «   → a fin de trimestre, ≈ X €»;
+  - al final: «Previsión: supone {resumen de supuestos}».
+  - Solo para el 303 y el 130, y solo si la diferencia con lo de hoy pasa de 5 €.
+- **Página del trimestre en curso** (`/impuestos/[anio]/[t]`): bajo la cifra grande, «A fin de trimestre, ≈ X €» con un ⓘ que lista los supuestos. Las casillas para la Sede siguen siendo las reales.
+- **Herramienta del bot `resumen`:** campo `prevision: { m303: c71, m130: aIngresar, supuestos }`.
+
+### Comprueba (con los datos reales del 05/12)
+
+- 4T de 2026: 130 ≈ 570 € (Claude calculó 568,78 € con una estimación de diciembre parecida); 303 ≈ −785/−790 €.
+- **Tests:**
+  - un cliente con 2 de 3 meses facturados entra y uno con 1 de 3 no;
+  - un mes que ya tiene factura no se duplica;
+  - un gasto con `uso = "vivienda"` conserva el `uso`;
+  - con un trimestre cerrado no hay supuestos;
+  - la previsión al 31/12 suma los meses que faltan del año.
+- `npm test`, typecheck, build, humo e integración.
+
+---
+
+## Fase H.3 · La Renta estimada y «cuánto apartar»
+
+### Datos: migración `014_otros_ingresos.sql`
+
+```sql
+create table if not exists otros_ingresos (
+  id uuid primary key default gen_random_uuid(),
+  titular_id uuid not null default titular_unico() references titulares(id),
+  fecha date not null,
+  concepto text not null,
+  tipo text not null check (tipo in ('ahorro', 'general')),
+  importe numeric(12,2) not null,
+  retencion numeric(12,2) not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table otros_ingresos enable row level security;
+comment on table otros_ingresos is 'Ingresos fuera de la actividad que cuentan en la Renta: ahorro (dividendos, intereses, ganancias por venta de acciones, participaciones o inmuebles) o general (p. ej. un alquiler, ya en neto). importe = lo que tributa (la ganancia, no el precio de venta).';
+```
+
+- Añadir la tabla a `lib/copia.ts` (`TABLAS`, después de `titulares`; `CLAVE_ORDEN` = `id`) y a `lib/libro.ts` (`otrosIngresos` del año).
+- **SQL para Jose, antes de fusionar:** la migración. Sin `update`: hoy no hay otros ingresos en 2026. Si Jose dice que sí los hay, los registra con el bot.
+
+### Cálculo: `lib/renta.ts` (nuevo, puro), con tests en `tests/renta.test.ts`
+
+- **Escalas por año en constantes**, con su fuente en un comentario. Si no hay escala para el año, se usa la última y la estimación lo dice («con las escalas de 2026»).
+  - **Estatal 2026** (art. 63.1 LIRPF): 9,5 % hasta 12.450 €; 12 % hasta 20.200 €; 15 % hasta 35.200 €; 18,5 % hasta 60.000 €; 22,5 % hasta 300.000 €; 24,5 % a partir de ahí.
+  - **Cataluña 2025-2026** (Decret-llei 5/2025): 9,5 % hasta 12.500 €; 12,5 % hasta 22.000 €; 16 % hasta 33.000 €; 19 % hasta 53.000 €; 21,5 % hasta 90.000 €; 23,5 % hasta 120.000 €; 24,5 % hasta 175.000 €; 25,5 % a partir de ahí.
+  - **Ahorro 2026** (la estatal y la autonómica juntas): 19 % hasta 6.000 €; 21 % hasta 50.000 €; 23 % hasta 200.000 €; 27 % hasta 300.000 €; 30 % a partir de ahí.
+  - **Mínimo personal:** 5.550 € (estatal y catalán).
+  - La comunidad es Cataluña, fija. Con un comentario: si algún día hay titulares de otras comunidades, pasa a `ajustes`.
+- **`estimarRenta(e: EntradaRenta): Renta`**, donde `EntradaRenta = { anio, rendimientoActividad, otrosGeneral, otrosAhorro, pagosACuenta }`:
+  - **base general** = rendimiento de la actividad + `otrosGeneral`; **base del ahorro** = `otrosAhorro` (si es negativa, 0; las pérdidas no se compensan en esta versión).
+  - **cuota general** = escala estatal(base general) − escala estatal(mínimo) + escala catalana(base general) − escala catalana(mínimo). El mínimo se aplica primero a la base general; si esta es menor que el mínimo, lo que sobra se aplica a la base del ahorro con su escala.
+  - **cuota del ahorro** = escala del ahorro(base del ahorro), menos la parte del mínimo que haya ido ahí.
+  - **resultado** = cuota total − pagos a cuenta. Positivo = a pagar en la Renta.
+  - Devuelve también: tipo efectivo sobre la base general, **`apartar` = max(0, resultado)** y `supuestos` (los de abajo).
+- **`pagosACuenta`** = 130 del año (los presentados y, para el resto, los de la previsión al 31/12 de la H.2) + retenciones de las facturas del año (con las previstas) + retenciones de `otros_ingresos`.
+- **`rendimientoActividad`** = `pyg(prevision(libro, "{año}-12-31", hoy).datos, "{año}-12-31").rendimientoNeto`.
+- **Supuestos, siempre a la vista:** declaración individual; sin hijos ni familiares a cargo; sin plan de pensiones; sin deducciones autonómicas; sin reducciones del art. 32.2. Es una estimación, no la Renta.
+
+**Tests:**
+- rendimiento 25.776,21 € y nada más → cuota estatal 2.421,93 €, catalana 2.451,94 €, total **4.873,87 €** (18,91 %); con 5.155,24 € pagados a cuenta → resultado **−281,37 €** (a devolver) y `apartar` 0;
+- 38.000 € de ahorro sin retención → cuota del ahorro **7.860 €**: el caso de la Renta 2025;
+- base general por debajo de 5.550 € → el mínimo que sobra se aplica al ahorro;
+- año sin escala → usa la última y lo dice.
+
+### Bot
+
+- **Herramienta `registrar_otro_ingreso`** (fecha, concepto, tipo, importe, retención):
+  - El agente pregunta lo que falte. En una venta, lo que tributa es la **ganancia** (precio de venta − lo que costó), no el precio de venta.
+  - Si Jose no sabe si hubo retención, se guarda 0 y el agente lo advierte («si te retuvieron, dímelo y lo corrijo»).
+  - Confirma: «Apuntado: X € de {concepto} (ahorro). Renta {año} estimada: …».
+- **Herramienta `renta_estimada(anio)`:** devuelve `estimarRenta` y un texto corto.
+- **`textoTrimestre`:** última línea antes del plazo: «Renta {año} (estimada): te devuelven ≈ X €» o «Renta {año} (estimada): ≈ X € a pagar en junio → aparta ≈ X €».
+
+### Panel
+
+- **`/impuestos`**, columna derecha, después de «Próximo», tarjeta «Renta {año} estimada»:
+  - la cifra («te devuelven ≈ 281 €» o «≈ X € a pagar»);
+  - si `apartar` > 0, «Aparta ≈ X € para junio», en amarillo;
+  - el tipo efectivo;
+  - los otros ingresos, si los hay;
+  - el enlace «Cómo se calcula ›».
+- **`/detalle/como-se-calcula`**, sección nueva «La Renta estimada»: bases, las dos escalas, el mínimo, los pagos a cuenta, el resultado y los supuestos.
+- **«Por hacer» de Inicio:** si `apartar` > 0, un paso `info`: «Aparta ≈ X € para la Renta {año}».
+
+### Comprueba
+
+- Con los datos reales del 05/12: Renta 2026 ≈ **281 € a devolver** (cálculo de Claude del 05/12, con diciembre estimado); «Aparta» no sale.
+- Por el bot, registrar «dividendos 1.000 €, sin retención»: la estimación sube 190 € (19 %). Borrarlo después: la integración tiene que poder hacerlo en la base de pruebas, no en la real.
+- `npm test`, typecheck, build, humo (con `/impuestos` y `/detalle/como-se-calcula`) e integración.
+
+---
+
+## Riesgos y dudas
+
+- **Previsión con un mes raro** (un cliente que no factura en diciembre, una suscripción cancelada): la previsión se equivoca y lo dice con sus supuestos. Apify, ya cancelado, puede seguir saliendo un mes como «suscripción», la misma falsa alarma conocida.
+- **Las escalas cambian cada año:** en enero de 2027 hay que añadir las de 2027 cuando salgan. Hasta entonces se usan las de 2026, avisando.
+- **Lo que no cuenta la estimación:** deducciones (vivienda antigua, donativos, autonómicas), mínimos familiares, plan de pensiones y tributación conjunta. Si Jose tiene alguno, la estimación sale más alta de lo real (lado prudente).
+- **Ganancias y pérdidas patrimoniales:** en esta versión no se compensan; se apunta la ganancia neta a mano.
+
+## Fuera de este plan
+
+- Las vistas generadas desde Telegram (plan aparte). La previsión del año de la H.2 les sirve.
+- Notas de voz (falta la clave de OpenAI).
+- Más de una comunidad autónoma y tributación conjunta.
+
+## Notas de ejecución (las rellena Claude Code)
+
+**Fase H.1 ejecutada el 05/12/2026, en `plan/respuestas-claras-h1`.**
+
+- `lib/textoBot.ts` (nuevo): `textoTrimestre(r: DatosTextoTrimestre)`, pura, con `tests/textoBot.test.ts` (4 casos del plan). Decisiones no detalladas en el plan:
+  - El 349 y el 390 son informativos: si ya están presentados, la línea es «349: presentado el dd/mm» / «390: presentado el dd/mm» (sin «pagaste/te devuelven», que no les pega). El 303 y el 130 presentados sí usan «pagaste X / te devuelven X» como pide el plan.
+  - El saldo de IVA no arrastrado (`saldoRecuperado`) siempre dice «del 2T»: como ya hacía `nota_saldo_iva` en `agente.ts`, es el único caso real (2026) y no hay en la base un campo de qué trimestre lo originó. Si algún año fuera de otro trimestre, habría que añadir ese dato a `ajustes`.
+  - «¿Quieres el detalle con las casillas?» se añade siempre al final (el plan no dice cuándo omitirlo).
+  - La línea de plazo (y su «Domiciliación hasta…») se omite solo si 303, 130, 349 (si tiene líneas) y 390 (si aplica) están TODOS presentados; si falta alguno, se muestra.
+  - `adelantadoAnteriores` (lib/libro.ts) se calcula comparando el `[05]` de `modelo130(t)` con pagos reales y con `pagado130 = () => null`: son exactamente las dos sumas que pide el plan, sin tener que sumar trimestre a trimestre a mano.
+- `lib/fiscal.ts`: `fechaCorta(iso)` ("27/01", sin año) para el plazo y los «presentado el dd/mm».
+- `lib/texto.ts`: `aHtmlTelegram(texto)` + tests (negrita, código, `<`/`&`, `**` sin cerrar, `#` de título).
+- `lib/agente.ts`: la herramienta `resumen` añade `texto` (vía `datosTextoTrimestre` + `textoTrimestre`); `SISTEMA` dice que conteste con ese campo tal cual y que puede usar `**negrita**` en Telegram.
+- `lib/bot.ts`: la respuesta del agente se manda con `aHtmlTelegram(...)` y `parse_mode: "HTML"`; si Telegram rechaza el HTML (`GrammyError` con «can't parse entities»), se reenvía en texto plano sin `**`.
+- `scripts/integracion/conversaciones.ts`: nueva conversación «¿cómo queda el 4T?» que reproduce el cierre del 4T (casillas del 1T-3T + saldo de 752,97 € + «devolver», como en `tests/calculo.test.ts`) para que el 303 salga a devolver y el 130 a pagar a la vez; comprueba que la respuesta del bot lleva «te devuelven» y «pagas» y no lleva `**`. El caso deja el estado (ajustes y casillas) como estaba, para no afectar a los casos siguientes.
+- Comprobado: `npm test` (220/220), `npm run typecheck`, `npm run build`, `npm run humo` (18/18 rutas) y `npx tsx scripts/integracion/conversaciones.ts` (67/67 casos) en el Mac de Jose.
+- Pendiente (fuera de esta fase): probarlo en Telegram de verdad, que lo hace Jose tras fusionar, como dice el plan.

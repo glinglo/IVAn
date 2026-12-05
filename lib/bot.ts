@@ -1,8 +1,9 @@
-import { Bot, BotError, InlineKeyboard, InputFile, type Context } from "grammy";
+import { Bot, BotError, GrammyError, InlineKeyboard, InputFile, type Context } from "grammy";
 import type { Update } from "grammy/types";
 import { env } from "./env";
 import { db, descargarArchivo, getAjustes, getClientes, type Cliente, type Factura, type Gasto } from "./db";
 import { euros, eurosSinCentimos, fechaES, hoyMadrid, pct, round2, tipoClientePorPais, trimestreDe, validarDesglose } from "./fiscal";
+import { aHtmlTelegram } from "./texto";
 import {
   aplicarCorreccion, buscarDuplicado, calcularPeriodoIva, fijarPeriodoIva, gastoPorMensaje, gastosDelTrimestre,
   getGasto, leerArchivo, quitarUsoVivienda, registrarDesdeArchivo, setEstado, setMensaje, setUso,
@@ -243,7 +244,17 @@ async function procesarTexto(ctx: Context, texto: string, respondeA?: number) {
   }
   await ctx.replyWithChatAction("typing").catch(() => {});
   const respuesta = await responder(texto, acciones(ctx));
-  await ctx.reply(respuesta);
+  try {
+    await ctx.reply(aHtmlTelegram(respuesta), { parse_mode: "HTML" });
+  } catch (e) {
+    // Si el ** de la respuesta no cierra bien, Telegram rechaza el HTML («can't parse entities»):
+    // se reenvía en texto plano, sin los **, en vez de dejar a Jose sin respuesta.
+    if (e instanceof GrammyError && e.description.includes("can't parse entities")) {
+      await ctx.reply(respuesta.replace(/\*\*/g, ""));
+      return;
+    }
+    throw e;
+  }
 }
 
 // ---------- Bot ----------
