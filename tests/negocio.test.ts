@@ -89,6 +89,7 @@ function libroDe(opts: { facturas?: FacturaLista[]; gastos?: GastoLista[]; afect
     facturas,
     gastos,
     presentaciones: opts.presentaciones ?? [],
+    otrosIngresos: [],
     datos,
     bienesAproximados: 0,
     cuotasRegistradas: 12,

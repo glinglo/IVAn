@@ -58,6 +58,14 @@ export interface DatosTextoTrimestrePrevision {
   resumen: string;
 }
 
+export interface DatosTextoTrimestreRenta {
+  anio: number;
+  /** cuotaTotal − pagosACuenta de `estimarRenta` (lib/renta.ts): positivo = a pagar en junio. */
+  resultado: number;
+  /** max(0, resultado): lo que conviene ir apartando. */
+  apartar: number;
+}
+
 export interface DatosTextoTrimestre {
   anio: number;
   t: number;
@@ -74,6 +82,8 @@ export interface DatosTextoTrimestre {
   /** Previsión a fin de trimestre (lib/prevision.ts), solo si el trimestre está en curso y al
    * menos uno de los dos modelos cambia más de 5 €. */
   prevision?: DatosTextoTrimestrePrevision;
+  /** La Renta estimada del año (lib/renta.ts). */
+  renta?: DatosTextoTrimestreRenta;
 }
 
 function pagoOCobro(importe: number): string {
@@ -90,23 +100,39 @@ function pagoOCobro303(importe: number, devolucion: boolean): string {
   return "sin pago";
 }
 
+/** «pagas X» / «te devuelven X» / «a compensar X» / «sin pago», en presente: las mismas palabras
+ * de `linea303`, para reutilizar en la línea de previsión (`aproximado`: con «≈» delante del
+ * importe). Un resultado negativo solo es «te devuelven» si se pidió la devolución. */
+function fraseResultado303(c71: number, devolucion: boolean, aproximado = false): string {
+  const marca = aproximado ? "≈ " : "";
+  if (c71 > 0) return `pagas ${marca}${euros(c71)}`;
+  if (c71 < 0) return devolucion ? `te devuelven ${marca}${euros(-c71)}` : `a compensar ${marca}${euros(-c71)}`;
+  return "sin pago";
+}
+
 function linea303(m: DatosTextoTrimestre303): string {
   if (m.presentado) return `303 (IVA): presentado el ${fechaCorta(m.presentado.fecha)}: ${pagoOCobro303(m.presentado.importe, m.devolucion)}`;
-  let linea: string;
-  if (m.c71 > 0) linea = `🔴 303 (IVA): pagas ${euros(m.c71)}`;
-  else if (m.c71 < 0 && m.devolucion) linea = `🟢 303 (IVA): te devuelven ${euros(-m.c71)}`;
-  else if (m.c71 < 0) linea = `🟡 303 (IVA): a compensar ${euros(-m.c71)} (se descuenta en el siguiente)`;
-  else linea = "⚪ 303 (IVA): sin pago";
+  const emoji = m.c71 > 0 ? "🔴" : m.c71 < 0 && m.devolucion ? "🟢" : m.c71 < 0 ? "🟡" : "⚪";
+  let linea = `${emoji} 303 (IVA): ${fraseResultado303(m.c71, m.devolucion)}`;
+  if (m.c71 < 0 && !m.devolucion) linea += " (se descuenta en el siguiente)";
   if (m.saldoRecuperado && m.saldoRecuperado.importe > 0) {
     linea += ` (incluye ${euros(m.saldoRecuperado.importe)} del ${m.saldoRecuperado.trimestreOrigen}T)`;
   }
   return linea;
 }
 
+/** «pagas X» / «sin pago», en presente: las mismas palabras de `linea130`, con el importe de
+ * `resultado130Mostrado` (nunca negativo). Para reutilizar en la línea de previsión. */
+function fraseResultado130(c07: number, aproximado = false): string {
+  const mostrado = resultado130Mostrado(c07);
+  return mostrado.aIngresar > 0 ? `pagas ${aproximado ? "≈ " : ""}${euros(mostrado.aIngresar)}` : "sin pago";
+}
+
 function linea130(m: DatosTextoTrimestre130): string {
   if (m.presentado) return `130 (IRPF): presentado el ${fechaCorta(m.presentado.fecha)}: ${pagoOCobro(m.presentado.importe)}`;
   const mostrado = resultado130Mostrado(m.c07);
-  let linea = mostrado.aIngresar > 0 ? `🔴 130 (IRPF): pagas ${euros(mostrado.aIngresar)}` : "⚪ 130 (IRPF): sin pago";
+  const emoji = mostrado.aIngresar > 0 ? "🔴" : "⚪";
+  let linea = `${emoji} 130 (IRPF): ${fraseResultado130(m.c07)}`;
   if (mostrado.adelantadoDeMas !== null) {
     linea += ` (adelantaste ${euros(mostrado.adelantadoDeMas)} de más: se recupera en la Renta)`;
   } else if (m.adelantadoAnteriores) {
@@ -125,16 +151,23 @@ function linea390(m: DatosTextoTrimestre390): string {
   return "⚪ 390: resumen del año, sin pago";
 }
 
+/** «Renta {año} (estimada): te devuelven ≈ X €» o «… ≈ X € a pagar en junio → aparta ≈ X €». */
+export function lineaRenta(r: DatosTextoTrimestreRenta): string {
+  if (r.resultado <= 0) return `Renta ${r.anio} (estimada): te devuelven ≈ ${euros(-r.resultado)}`;
+  return `Renta ${r.anio} (estimada): ≈ ${euros(r.resultado)} a pagar en junio → aparta ≈ ${euros(r.apartar)}`;
+}
+
 export function textoTrimestre(r: DatosTextoTrimestre): string {
   const lineas: string[] = [`${r.t}T de ${r.anio}${r.enCurso ? " · hasta hoy" : ""}`];
   lineas.push(linea303(r.m303));
-  if (r.prevision?.m303 !== undefined) lineas.push(`   → a fin de trimestre, ≈ ${euros(r.prevision.m303)}`);
+  if (r.prevision?.m303 !== undefined) lineas.push(`   → a fin de trimestre, ${fraseResultado303(r.prevision.m303, r.m303.devolucion, true)}`);
   lineas.push(linea130(r.m130));
-  if (r.prevision?.m130 !== undefined) lineas.push(`   → a fin de trimestre, ≈ ${euros(r.prevision.m130)}`);
+  if (r.prevision?.m130 !== undefined) lineas.push(`   → a fin de trimestre, ${fraseResultado130(r.prevision.m130, true)}`);
   const l349 = linea349(r.m349);
   if (l349) lineas.push(l349);
   if (r.m390) lineas.push(linea390(r.m390));
   if (r.prevision) lineas.push(`Previsión: supone ${r.prevision.resumen}.`);
+  if (r.renta) lineas.push(lineaRenta(r.renta));
 
   const todoPresentado =
     !!r.m303.presentado &&

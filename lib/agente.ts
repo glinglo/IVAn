@@ -11,7 +11,8 @@ import { adelantadoAnteriores, cargarLibro, contextoPasos, ivaSaldoRecuperadoDe,
 import { modelo130, modelo303, modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
 import { prevision, resumenSupuestos, type Supuesto } from "./prevision";
-import { textoTrimestre, type DatosTextoTrimestrePrevision } from "./textoBot";
+import { rentaDelAnio } from "./renta";
+import { lineaRenta, textoTrimestre, type DatosTextoTrimestrePrevision, type DatosTextoTrimestreRenta } from "./textoBot";
 import { prepararBorrador } from "./facturacion";
 import { enlacePanel } from "./sesion";
 import type { Cliente, Factura } from "./db";
@@ -35,6 +36,8 @@ Reglas:
 - El 390 (resumen anual de IVA) es la suma de los cuatro 303 y se presenta con el del 4T: usa resumen_390.
 - Si algo es una duda fiscal que no puedes resolver con seguridad, dilo y sugiere consultarlo.
 - Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo \`texto\` de \`resumen\` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado, el deducible y las notas \`nota_saldo_iva\`/\`nota_devolucion\` del m303 (ya van en \`texto\`), solo si pide el detalle.
+- Un ingreso fuera de la actividad (dividendos, venta de acciones, de participaciones o de un piso, intereses, un alquiler) se apunta con registrar_otro_ingreso: pide lo que falte (fecha, concepto, tipo e importe). El importe es la ganancia neta, no el precio de venta: si describe una venta, pregunta por cuánto compró y por cuánto vendió y calcula tú la ganancia. Si no sabe la retención, no se la pidas más de una vez: sigue sin ella (se apunta 0 y el aviso lo dice). Al confirmar, di «Apuntado: X € de {concepto} ({ahorro|general}).» seguido del campo \`texto\` de \`renta_estimada\` que devuelve la herramienta.
+- La Renta estimada (modelo 100: renta_estimada, el \`texto\`/\`renta_estimada\` de registrar_otro_ingreso, o el campo \`renta\` de \`resumen\`) es solo eso, una estimación: dilo si Jose pregunta por ella con detalle, y no contestes como si fuera la Renta ya hecha.
 - En Telegram puedes usar **negrita**; nada de tablas ni de títulos con #.`;
 
 const herramientas: Anthropic.Tool[] = [
@@ -112,6 +115,27 @@ const herramientas: Anthropic.Tool[] = [
     description: "Envía a Jose un Excel con ventas, gastos, trimestres y P&L de un año.",
     input_schema: { type: "object", properties: { anio: { type: "integer" } } },
   },
+  {
+    name: "registrar_otro_ingreso",
+    description:
+      "Apunta un ingreso fuera de la actividad (dividendos, intereses, venta de acciones, participaciones o un inmueble, un alquiler) que cuenta en la Renta estimada. El importe es la ganancia neta, no el precio de venta.",
+    input_schema: {
+      type: "object",
+      properties: {
+        fecha: { type: "string", description: "YYYY-MM-DD" },
+        concepto: { type: "string" },
+        tipo: { type: "string", enum: ["ahorro", "general"], description: "ahorro: dividendos, intereses, ganancias patrimoniales. general: p. ej. un alquiler, ya en neto." },
+        importe: { type: "number", description: "La ganancia neta que tributa, no el precio de venta" },
+        retencion: { type: "number", description: "Si no se sabe, no lo pongas: se apunta 0 y se avisa" },
+      },
+      required: ["fecha", "concepto", "tipo", "importe"],
+    },
+  },
+  {
+    name: "renta_estimada",
+    description: "Estima la Renta (modelo 100) de un año: bases, cuotas, pagos a cuenta, resultado y lo que conviene apartar. Es una estimación, no la Renta.",
+    input_schema: { type: "object", properties: { anio: { type: "integer" } } },
+  },
 ];
 
 /** Datos para `texto` de la herramienta `resumen`: lo mismo que ya calcula ese caso, reempaquetado
@@ -127,6 +151,7 @@ function datosTextoTrimestre(
   /** c71/c07 previstos (lib/prevision.ts) y los supuestos, solo si el trimestre está en curso y
    * hay algo que previsionar. Aquí se decide el umbral de 5 € de cada modelo (ver textoBot.ts). */
   previsto?: { m303: number; m130: number; supuestos: Supuesto[] },
+  renta?: DatosTextoTrimestreRenta,
 ) {
   const presentadoDe = (modelo: string, trimestre: number, calculado: number) => {
     const p = libro.presentaciones.find((x) => x.modelo === modelo && x.anio === anio && x.trimestre === trimestre);
@@ -170,6 +195,7 @@ function datosTextoTrimestre(
     ...(t === 4 ? { m390: { presentado: presentadoFechaDe("390", 0) } } : {}),
     plazo: { apertura: plazo.apertura, fin: plazo.fin, finDomiciliacion: plazo.finDomiciliacion },
     ...(previsionTexto ? { prevision: previsionTexto } : {}),
+    ...(renta ? { renta } : {}),
   };
 }
 
@@ -208,12 +234,16 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
         }
       }
 
+      const renta = rentaDelAnio(libro, hoy);
+      const rentaTexto: DatosTextoTrimestreRenta = { anio: renta.anio, resultado: renta.resultado, apartar: renta.apartar };
+
       return {
         anio,
         trimestre: t,
-        texto: textoTrimestre(datosTextoTrimestre(libro, anio, t, hoy, anioHoy, { m303, m130, m349 }, previsionParaTexto)),
+        texto: textoTrimestre(datosTextoTrimestre(libro, anio, t, hoy, anioHoy, { m303, m130, m349 }, previsionParaTexto, rentaTexto)),
         pyg_acumulado: pygHasta(libro, hasta),
         ...(previsionHerramienta ? { prevision: previsionHerramienta } : {}),
+        renta: rentaTexto,
         m303: {
           resultado: m303.c71,
           devengado: m303.c27,
@@ -302,6 +332,28 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
       const anio = Number(e.anio ?? anioHoy);
       await acciones.enviarExcel(anio);
       return { ok: true, enviado: `IVAn-${anio}.xlsx` };
+    }
+    case "registrar_otro_ingreso": {
+      const fecha = String(e.fecha);
+      const retencionDesconocida = e.retencion === undefined;
+      const fila = { fecha, concepto: String(e.concepto), tipo: String(e.tipo), importe: Number(e.importe), retencion: retencionDesconocida ? 0 : Number(e.retencion) };
+      const { error } = await db().from("otros_ingresos").insert(fila);
+      if (error) throw error;
+      const anio = Number(fecha.slice(0, 4));
+      const libro = await cargarLibro(anio);
+      const renta = rentaDelAnio(libro, hoy);
+      return {
+        ok: true,
+        apuntado: fila,
+        ...(retencionDesconocida ? { aviso: "Retención no indicada: se ha apuntado 0 €." } : {}),
+        renta_estimada: { anio: renta.anio, resultado: renta.resultado, apartar: renta.apartar, texto: lineaRenta(renta) },
+      };
+    }
+    case "renta_estimada": {
+      const anio = Number(e.anio ?? anioHoy);
+      const libro = await cargarLibro(anio);
+      const renta = rentaDelAnio(libro, hoy);
+      return { ...renta, texto: lineaRenta(renta) };
     }
     default:
       return { error: `herramienta desconocida: ${nombre}` };

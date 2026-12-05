@@ -4,6 +4,7 @@ import { db, getAjustes, nums, type Ajustes } from "./db";
 import { modelo130, modelo303, modelo349, pyg, type DatosCalc, type FacturaCalc, type GastoCalc, type Presentado303Calc } from "./calculo";
 import { diasEntre, euros, hoyMadrid, mesAnterior, nombreMes, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe, type Plazo } from "./fiscal";
 import { modoParalelo } from "./externas";
+import { rentaDelAnio } from "./renta";
 import type { CategoriaGasto } from "./categorias";
 
 /** El saldo de IVA recuperado (ajustes.iva_saldo_recuperado) solo cuenta en su año
@@ -69,12 +70,22 @@ export interface Presentacion {
   casillas: Casillas303 | null;
 }
 
+export interface OtroIngreso {
+  id: string;
+  fecha: string;
+  concepto: string;
+  tipo: "ahorro" | "general";
+  importe: number;
+  retencion: number;
+}
+
 export interface Libro {
   anio: number;
   ajustes: Ajustes;
   facturas: FacturaLista[];
   gastos: GastoLista[];
   presentaciones: Presentacion[];
+  otrosIngresos: OtroIngreso[];
   datos: DatosCalc;
   bienesAproximados: number;
   cuotasRegistradas: number;
@@ -83,7 +94,7 @@ export interface Libro {
 export async function cargarLibro(anio: number): Promise<Libro> {
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
-  const [ajustes, f, g, c, b, p, p303] = await Promise.all([
+  const [ajustes, f, g, c, b, p, p303, oi] = await Promise.all([
     getAjustes(),
     db()
       .from("facturas")
@@ -103,8 +114,12 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     db().from("bienes_inversion").select("fecha_compra, fecha_aproximada, base, pct_anual, subvencion"),
     db().from("presentaciones").select("modelo, anio, trimestre, importe, fecha").eq("anio", anio),
     db().from("presentaciones").select("trimestre, casillas").eq("anio", anio).eq("modelo", "303"),
+    db().from("otros_ingresos").select("id, fecha, concepto, tipo, importe, retencion").gte("fecha", desde).lte("fecha", hasta),
   ]);
   for (const r of [f, c, p]) if (r.error) throw r.error;
+  // Si falta la tabla otros_ingresos (migración 014 sin aplicar), la Renta estimada se queda sin
+  // otros ingresos: no tumba el resto del panel por una tabla que de momento puede estar vacía.
+  const otrosIngresos: OtroIngreso[] = oi.error ? [] : ((oi.data ?? []) as OtroIngreso[]).map((x) => nums(x, ["importe", "retencion"]));
   // Si falta la columna periodo_iva (migración 011 sin aplicar), vuelve a pedir sin ella: igual que
   // con subvencion de los bienes, que no rompa el panel por una columna que de momento no usa nadie.
   let gastosData: GastoLista[] | null = g.data as GastoLista[] | null;
@@ -189,6 +204,7 @@ export async function cargarLibro(anio: number): Promise<Libro> {
     facturas,
     gastos,
     presentaciones,
+    otrosIngresos,
     datos,
     bienesAproximados: bienes.filter((x) => x.aproximada).length,
     cuotasRegistradas: cuotas.size,
@@ -452,7 +468,7 @@ export function dependencia(libro: Libro): Dependencia | null {
 
 export interface Paso {
   nivel: "urgente" | "pendiente" | "info";
-  clave: "plazo" | "gastos" | "facturar" | "iban" | "direccion" | "mac" | "cuota" | "verifactu" | "revision303";
+  clave: "plazo" | "gastos" | "facturar" | "iban" | "direccion" | "mac" | "cuota" | "verifactu" | "revision303" | "renta";
   texto: string;
   detalle?: string;
   href?: string;
@@ -486,6 +502,8 @@ export interface ContextoPasos {
   libroAnterior?: Libro | null;
   gastosPorConfirmar: number;
   clientesSinDireccion: string[];
+  /** Cuánto apartar para la Renta estimada del año (lib/renta.ts), si sale a pagar. */
+  rentaApartar?: { anio: number; importe: number };
 }
 
 /** Lista de cosas por hacer, de más a menos urgente. Pura salvo por los datos que recibe. */
@@ -577,6 +595,9 @@ export function siguientesPasos(c: ContextoPasos): Paso[] {
   if (c.hoy >= "2027-04-01" && c.hoy < "2027-07-01") {
     pasos.push({ nivel: "pendiente", clave: "verifactu", texto: "Verifactu obligatorio el 1 de julio de 2027", detalle: "Adaptar la emisión de facturas" });
   }
+  if (c.rentaApartar && c.rentaApartar.importe > 0) {
+    pasos.push({ nivel: "info", clave: "renta", texto: `Aparta ≈ ${euros(c.rentaApartar.importe)} para la Renta ${c.rentaApartar.anio}` });
+  }
   const orden = { urgente: 0, pendiente: 1, info: 2 } as const;
   return pasos.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 }
@@ -589,11 +610,13 @@ export async function contextoPasos(hoy = hoyMadrid()): Promise<ContextoPasos> {
     db().from("gastos").select("id", { count: "exact", head: true }).eq("estado", "borrador"),
     db().from("clientes").select("nombre").eq("activo", true).is("direccion", null),
   ]);
+  const apartar = rentaDelAnio(libro, hoy).apartar;
   return {
     hoy,
     libro,
     libroAnterior,
     gastosPorConfirmar: borr.count ?? 0,
     clientesSinDireccion: (cli.data ?? []).map((x) => x.nombre as string),
+    ...(apartar > 0 ? { rentaApartar: { anio, importe: apartar } } : {}),
   };
 }
