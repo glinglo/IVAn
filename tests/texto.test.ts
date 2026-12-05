@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { iniciales, nombreCorto } from "../lib/texto";
+import { aHtmlTelegram, iniciales, nombreCorto } from "../lib/texto";
 
 describe("nombreCorto", () => {
   it("quita la forma jurídica del final", () => {
@@ -27,5 +27,33 @@ describe("iniciales", () => {
 
   it("una sola palabra: las dos primeras letras", () => {
     expect(iniciales("Cursor")).toBe("CU");
+  });
+});
+
+describe("aHtmlTelegram", () => {
+  it("negrita: ** se convierte en <b>", () => {
+    expect(aHtmlTelegram("Hola **mundo**")).toBe("Hola <b>mundo</b>");
+  });
+
+  it("código: ` se convierte en <code>", () => {
+    expect(aHtmlTelegram("usa `npm test`")).toBe("usa <code>npm test</code>");
+  });
+
+  it("escapa < y & en el texto", () => {
+    expect(aHtmlTelegram("5 < 10 & sube")).toBe("5 &lt; 10 &amp; sube");
+  });
+
+  it("escapa < y & dentro de la negrita y el código", () => {
+    expect(aHtmlTelegram("**a < b**")).toBe("<b>a &lt; b</b>");
+    expect(aHtmlTelegram("`a & b`")).toBe("<code>a &amp; b</code>");
+  });
+
+  it("un ** sin cerrar queda literal, escapado como el resto", () => {
+    expect(aHtmlTelegram("esto **no cierra")).toBe("esto **no cierra");
+    expect(aHtmlTelegram("esto **no cierra & tampoco")).toBe("esto **no cierra &amp; tampoco");
+  });
+
+  it("quita los # de inicio de línea", () => {
+    expect(aHtmlTelegram("# Título\nresto")).toBe("Título\nresto");
   });
 });

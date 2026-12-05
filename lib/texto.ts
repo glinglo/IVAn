@@ -18,3 +18,22 @@ export function iniciales(nombre: string): string {
   if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
   return nombre.trim().slice(0, 2).toUpperCase();
 }
+
+/**
+ * Convierte el markdown mínimo que puede usar el agente (negrita y código) al HTML que acepta
+ * Telegram con parse_mode "HTML", escapando el resto. Un `**` sin cerrar no se interpreta: se
+ * queda literal, pasado por el mismo escapado que el resto del texto. Quita los `#` de inicio de
+ * línea (el agente no usa títulos en Telegram).
+ */
+export function aHtmlTelegram(texto: string): string {
+  const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const sinTitulos = texto.replace(/^#+[ \t]*/gm, "");
+  return sinTitulos
+    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    .map((parte) => {
+      if (parte.startsWith("**") && parte.endsWith("**") && parte.length > 4) return `<b>${escapar(parte.slice(2, -2))}</b>`;
+      if (parte.startsWith("`") && parte.endsWith("`") && parte.length > 2) return `<code>${escapar(parte.slice(1, -1))}</code>`;
+      return escapar(parte);
+    })
+    .join("");
+}

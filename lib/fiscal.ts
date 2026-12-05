@@ -211,6 +211,9 @@ export const fechaES = (iso: string) => {
   return `${d}/${m}/${y}`;
 };
 
+/** "2026-01-27" → "27/01" (sin año, para mensajes breves del bot). */
+export const fechaCorta = (iso: string) => fechaES(iso).slice(0, 5);
+
 const NOMBRES_MES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",

@@ -6,10 +6,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ai } from "./claude";
 import { db } from "./db";
 import { env } from "./env";
-import { euros, hoyMadrid, rangoTrimestre, round2, trimestreDe } from "./fiscal";
-import { cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, resumenTrimestre, siguientesPasos } from "./libro";
-import { modelo390 } from "./calculo";
+import { euros, hoyMadrid, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
+import { adelantadoAnteriores, cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, resumenTrimestre, siguientesPasos, type Libro } from "./libro";
+import { modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
+import { textoTrimestre } from "./textoBot";
 import { prepararBorrador } from "./facturacion";
 import { enlacePanel } from "./sesion";
 import type { Cliente, Factura } from "./db";
@@ -31,7 +32,9 @@ Reglas:
 - Tú no presentas nada en Hacienda: Jose presenta en la Sede de la AEAT con Cl@ve y luego te lo dice (marcar_presentado).
 - Clientes UE (Zapflow, Finlandia): sin IVA, inversión del sujeto pasivo, van al 349. Clientes españoles: 21 % de IVA y 15 % de retención.
 - El 390 (resumen anual de IVA) es la suma de los cuatro 303 y se presenta con el del 4T: usa resumen_390.
-- Si algo es una duda fiscal que no puedes resolver con seguridad, dilo y sugiere consultarlo.`;
+- Si algo es una duda fiscal que no puedes resolver con seguridad, dilo y sugiere consultarlo.
+- Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo \`texto\` de \`resumen\` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado y el deducible, solo si pide el detalle.
+- En Telegram puedes usar **negrita**; nada de tablas ni de títulos con #.`;
 
 const herramientas: Anthropic.Tool[] = [
   {
@@ -110,6 +113,49 @@ const herramientas: Anthropic.Tool[] = [
   },
 ];
 
+/** Datos para `texto` de la herramienta `resumen`: lo mismo que ya calcula ese caso, reempaquetado
+ * para `textoTrimestre` (lib/textoBot.ts). El saldo de IVA no arrastrado de 2026 siempre viene del
+ * 2T, como en `nota_saldo_iva` más abajo. */
+function datosTextoTrimestre(
+  libro: Libro,
+  anio: number,
+  t: number,
+  hoy: string,
+  anioHoy: number,
+  m: { m303: Modelo303; m130: Modelo130; m349: Linea349[] },
+) {
+  const presentadoDe = (modelo: string, trimestre: number, calculado: number) => {
+    const p = libro.presentaciones.find((x) => x.modelo === modelo && x.anio === anio && x.trimestre === trimestre);
+    return p?.fecha ? { fecha: p.fecha, importe: p.importe ?? calculado } : undefined;
+  };
+  const presentadoFechaDe = (modelo: string, trimestre: number) => {
+    const p = libro.presentaciones.find((x) => x.modelo === modelo && x.anio === anio && x.trimestre === trimestre);
+    return p?.fecha ? { fecha: p.fecha } : undefined;
+  };
+  const saldo = ivaSaldoRecuperadoDe(libro.ajustes, anio);
+  const plazo = plazoTrimestral(anio, t);
+  return {
+    anio,
+    t,
+    enCurso: anio === anioHoy && t === trimestreDe(hoy).t,
+    hoy,
+    m303: {
+      c71: m.m303.c71,
+      devolucion: t === 4 && libro.ajustes.iva_ultimo_periodo === "devolver",
+      ...(t === 4 && saldo > 0 ? { saldoRecuperado: { importe: saldo, trimestreOrigen: 2 } } : {}),
+      presentado: presentadoDe("303", t, m.m303.c71),
+    },
+    m130: {
+      c07: m.m130.c07,
+      ...(adelantadoAnteriores(libro, t) ? { adelantadoAnteriores: adelantadoAnteriores(libro, t)! } : {}),
+      presentado: presentadoDe("130", t, resultado130Mostrado(m.m130.c07).aIngresar),
+    },
+    m349: { tieneLineas: m.m349.length > 0, presentado: presentadoFechaDe("349", t) },
+    ...(t === 4 ? { m390: { presentado: presentadoFechaDe("390", 0) } } : {}),
+    plazo: { apertura: plazo.apertura, fin: plazo.fin, finDomiciliacion: plazo.finDomiciliacion },
+  };
+}
+
 type Entrada = Record<string, unknown>;
 
 async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise<unknown> {
@@ -131,6 +177,7 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
       return {
         anio,
         trimestre: t,
+        texto: textoTrimestre(datosTextoTrimestre(libro, anio, t, hoy, anioHoy, { m303, m130, m349 })),
         pyg_acumulado: pygHasta(libro, hasta),
         m303: {
           resultado: m303.c71,

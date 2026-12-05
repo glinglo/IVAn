@@ -219,3 +219,19 @@ comment on table otros_ingresos is 'Ingresos fuera de la actividad que cuentan e
 - Más de una comunidad autónoma y tributación conjunta.
 
 ## Notas de ejecución (las rellena Claude Code)
+
+**Fase H.1 ejecutada el 05/12/2026, en `plan/respuestas-claras-h1`.**
+
+- `lib/textoBot.ts` (nuevo): `textoTrimestre(r: DatosTextoTrimestre)`, pura, con `tests/textoBot.test.ts` (4 casos del plan). Decisiones no detalladas en el plan:
+  - El 349 y el 390 son informativos: si ya están presentados, la línea es «349: presentado el dd/mm» / «390: presentado el dd/mm» (sin «pagaste/te devuelven», que no les pega). El 303 y el 130 presentados sí usan «pagaste X / te devuelven X» como pide el plan.
+  - El saldo de IVA no arrastrado (`saldoRecuperado`) siempre dice «del 2T»: como ya hacía `nota_saldo_iva` en `agente.ts`, es el único caso real (2026) y no hay en la base un campo de qué trimestre lo originó. Si algún año fuera de otro trimestre, habría que añadir ese dato a `ajustes`.
+  - «¿Quieres el detalle con las casillas?» se añade siempre al final (el plan no dice cuándo omitirlo).
+  - La línea de plazo (y su «Domiciliación hasta…») se omite solo si 303, 130, 349 (si tiene líneas) y 390 (si aplica) están TODOS presentados; si falta alguno, se muestra.
+  - `adelantadoAnteriores` (lib/libro.ts) se calcula comparando el `[05]` de `modelo130(t)` con pagos reales y con `pagado130 = () => null`: son exactamente las dos sumas que pide el plan, sin tener que sumar trimestre a trimestre a mano.
+- `lib/fiscal.ts`: `fechaCorta(iso)` ("27/01", sin año) para el plazo y los «presentado el dd/mm».
+- `lib/texto.ts`: `aHtmlTelegram(texto)` + tests (negrita, código, `<`/`&`, `**` sin cerrar, `#` de título).
+- `lib/agente.ts`: la herramienta `resumen` añade `texto` (vía `datosTextoTrimestre` + `textoTrimestre`); `SISTEMA` dice que conteste con ese campo tal cual y que puede usar `**negrita**` en Telegram.
+- `lib/bot.ts`: la respuesta del agente se manda con `aHtmlTelegram(...)` y `parse_mode: "HTML"`; si Telegram rechaza el HTML (`GrammyError` con «can't parse entities»), se reenvía en texto plano sin `**`.
+- `scripts/integracion/conversaciones.ts`: nueva conversación «¿cómo queda el 4T?» que reproduce el cierre del 4T (casillas del 1T-3T + saldo de 752,97 € + «devolver», como en `tests/calculo.test.ts`) para que el 303 salga a devolver y el 130 a pagar a la vez; comprueba que la respuesta del bot lleva «te devuelven» y «pagas» y no lleva `**`. El caso deja el estado (ajustes y casillas) como estaba, para no afectar a los casos siguientes.
+- Comprobado: `npm test` (220/220), `npm run typecheck`, `npm run build`, `npm run humo` (18/18 rutas) y `npx tsx scripts/integracion/conversaciones.ts` (67/67 casos) en el Mac de Jose.
+- Pendiente (fuera de esta fase): probarlo en Telegram de verdad, que lo hace Jose tras fusionar, como dice el plan.
