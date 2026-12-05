@@ -47,6 +47,17 @@ export interface DatosTextoTrimestrePlazo {
   finDomiciliacion: string;
 }
 
+export interface DatosTextoTrimestrePrevision {
+  /** Resultado del 303 (c71) a fin de trimestre. Sin definir si la diferencia con lo de hoy no
+   * pasa de 5 €: entonces no se añade la línea de ese modelo. */
+  m303?: number;
+  /** Resultado del 130 (c07) a fin de trimestre. Mismo criterio que `m303`. */
+  m130?: number;
+  /** Lo que supone la previsión, ya en una frase («factura de diciembre a Zapflow (3.060,00 €)
+   * y 2 suscripciones (≈ 45,00 €)»): ver `resumenSupuestos` en lib/prevision.ts. */
+  resumen: string;
+}
+
 export interface DatosTextoTrimestre {
   anio: number;
   t: number;
@@ -60,6 +71,9 @@ export interface DatosTextoTrimestre {
   /** Solo en el 4T: resumen anual de IVA. */
   m390?: DatosTextoTrimestre390;
   plazo: DatosTextoTrimestrePlazo;
+  /** Previsión a fin de trimestre (lib/prevision.ts), solo si el trimestre está en curso y al
+   * menos uno de los dos modelos cambia más de 5 €. */
+  prevision?: DatosTextoTrimestrePrevision;
 }
 
 function pagoOCobro(importe: number): string {
@@ -114,10 +128,13 @@ function linea390(m: DatosTextoTrimestre390): string {
 export function textoTrimestre(r: DatosTextoTrimestre): string {
   const lineas: string[] = [`${r.t}T de ${r.anio}${r.enCurso ? " · hasta hoy" : ""}`];
   lineas.push(linea303(r.m303));
+  if (r.prevision?.m303 !== undefined) lineas.push(`   → a fin de trimestre, ≈ ${euros(r.prevision.m303)}`);
   lineas.push(linea130(r.m130));
+  if (r.prevision?.m130 !== undefined) lineas.push(`   → a fin de trimestre, ≈ ${euros(r.prevision.m130)}`);
   const l349 = linea349(r.m349);
   if (l349) lineas.push(l349);
   if (r.m390) lineas.push(linea390(r.m390));
+  if (r.prevision) lineas.push(`Previsión: supone ${r.prevision.resumen}.`);
 
   const todoPresentado =
     !!r.m303.presentado &&
