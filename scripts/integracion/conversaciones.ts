@@ -631,6 +631,42 @@ async function main() {
     assert.equal(Number(c.importe), 452.37);
   });
 
+  // ===== La Renta estimada (lib/renta.ts) =====
+
+  let rentaAntes: any;
+  await caso("«¿Cómo queda la Renta?» da la estimación del año", async () => {
+    F.guionClaude.push(agente(usar("renta_estimada", { anio: 2026 })), (p) => {
+      rentaAntes = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto("ok")];
+    });
+    await mensaje("¿cómo queda la Renta?");
+    assert.equal(rentaAntes.anio, 2026);
+    assert.ok(rentaAntes.supuestos.includes("es una estimación, no la Renta"));
+  });
+
+  await caso("«Dividendos 1.000 €, sin retención»: los apunta como otro ingreso y sube la cuota del ahorro un 19 % (190 €)", async () => {
+    let otroIngresoId = "";
+    F.guionClaude.push(
+      agente(usar("registrar_otro_ingreso", { fecha: "2026-11-30", concepto: "dividendos", tipo: "ahorro", importe: 1000 })),
+      (p) => {
+        const r = JSON.parse(p.messages.at(-1).content[0].content);
+        assert.equal(r.ok, true);
+        assert.match(r.aviso, /retención no indicada/i);
+        assert.equal(Math.round((r.renta_estimada.resultado - rentaAntes.resultado) * 100) / 100, 190);
+        return [texto(`Apuntado: 1.000 € de dividendos (ahorro). Renta 2026 estimada: ${r.renta_estimada.resultado} €.`)];
+      },
+    );
+    await mensaje("dividendos 1.000 €, sin retención");
+    assert.match(ultimoTexto(), /Apuntado/);
+    const fila = (await db().from("otros_ingresos").select("*").eq("concepto", "dividendos").single()).data!;
+    assert.equal(Number(fila.importe), 1000);
+    assert.equal(Number(fila.retencion), 0);
+    assert.equal(fila.tipo, "ahorro");
+    otroIngresoId = fila.id;
+    // Limpieza: solo es la base de pruebas, pero no debe quedar para los casos siguientes (copia, etc.).
+    await db().from("otros_ingresos").delete().eq("id", otroIngresoId);
+  });
+
   await caso("/panel da un enlace firmado", async () => {
     await mensaje("/panel");
     assert.match(ultimoTexto(), /http:\/\/localhost:3000\/acceso\?t=/);

@@ -11,7 +11,8 @@ import {
   type Libro,
 } from "@/lib/libro";
 import { filasPresentaciones, filtrarPresentaciones, pagadoDelAnio, saldoIvaCompensar, type EstadoPresentacion, type FilaPresentacion } from "@/lib/impuestos";
-import { diasEntre, euros, eurosSinCentimos, fechaES, fechaLarga, hoyMadrid, plazoAbierto, plazoTrimestral, round2, trimestreDe } from "@/lib/fiscal";
+import { diasEntre, euros, eurosSinCentimos, fechaES, fechaLarga, hoyMadrid, pct, plazoAbierto, plazoTrimestral, round2, trimestreDe } from "@/lib/fiscal";
+import { rentaDelAnio } from "@/lib/renta";
 import { FiltrosImpuestos } from "@/components/FiltrosImpuestos";
 
 const ETIQUETAS_T = ["1T", "2T", "3T", "4T"];
@@ -93,6 +94,8 @@ export default async function Impuestos({
   const proximoFilas = proximo ? todasFilas.filter((f) => f.anio === proximo.anio && f.periodo === proximo.t) : [];
   const proximo303 = proximoFilas.find((f) => f.modelo === "303");
   const proximo130 = proximoFilas.find((f) => f.modelo === "130");
+
+  const renta = rentaDelAnio(libroActual, hoy);
 
   const saldo = saldoIvaCompensar(todasPresentaciones.filter((p) => p.modelo === "303"));
   // Si ya se ha acordado aplicar el saldo (ajustes.iva_saldo_recuperado), la tarjeta deja de ser
@@ -339,6 +342,21 @@ export default async function Impuestos({
               </Button>
             </Card>
           )}
+
+          <Card className="gap-2">
+            <h3 className="text-eyebrow text-tertiary">Renta {anioActual} estimada</h3>
+            <div className="text-body font-semibold">
+              {renta.resultado <= 0 ? `Te devuelven ${euros(-renta.resultado)}` : `${euros(renta.resultado)} a pagar en junio`}
+            </div>
+            {renta.apartar > 0 && <p className="text-caption text-badge-onhold-fg">Aparta ≈ {euros(renta.apartar)} para junio</p>}
+            <p className="text-caption text-tertiary">
+              Tipo efectivo {pct(renta.tipoEfectivo, 2)}
+              {renta.baseAhorro > 0 && <> · incluye {euros(renta.baseAhorro)} de ahorro</>}
+            </p>
+            <a href="/detalle/como-se-calcula" className="text-link-secondary">
+              Cómo se calcula ›
+            </a>
+          </Card>
 
           {tarjetaSaldo("gap-2")}
 

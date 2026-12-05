@@ -68,6 +68,7 @@ const libro = (facturas: FacturaLista[], gastos: GastoLista[] = [], over: Partia
   facturas,
   gastos,
   presentaciones: [],
+  otrosIngresos: [],
   datos: {
     facturas,
     gastos,

@@ -39,6 +39,7 @@ const libro = (over: Partial<Libro> = {}): Libro => ({
   facturas: datos.facturas as Libro["facturas"],
   gastos: [],
   presentaciones: [],
+  otrosIngresos: [],
   datos: datosCalc(),
   bienesAproximados: 0,
   cuotasRegistradas: 12,

@@ -146,6 +146,7 @@ function libro2026(): Libro {
     facturas: datos.facturas as Libro["facturas"],
     gastos: datos.gastos as Libro["gastos"],
     presentaciones: [],
+    otrosIngresos: [],
     datos: datosCalc,
     bienesAproximados: 0,
     cuotasRegistradas: 10,
