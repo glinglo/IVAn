@@ -63,4 +63,28 @@ describe("textoTrimestre", () => {
     const texto = textoTrimestre({ ...base4T, m349: { tieneLineas: false } });
     expect(texto).not.toContain("349");
   });
+
+  it("1T de 2026 presentado a compensar (−2,42 €): nunca «te devuelven» sin devolución", () => {
+    const texto = textoTrimestre({
+      anio: 2026,
+      t: 1,
+      enCurso: false,
+      hoy: "2026-12-05",
+      m303: { c71: -2.42, devolucion: false, presentado: { fecha: "2026-04-20", importe: -2.42 } },
+      m130: { c07: 1216.02, presentado: { fecha: "2026-04-20", importe: 1216.02 } },
+      m349: { tieneLineas: true, presentado: { fecha: "2026-04-20" } },
+      plazo: { apertura: "2026-04-01", fin: "2026-04-20", finDomiciliacion: "2026-04-15" },
+    });
+    expect(texto).toContain(`303 (IVA): presentado el 20/04: a compensar ${euros(2.42)}`);
+    expect(texto).not.toContain("te devuelven");
+  });
+
+  it("4T presentado con devolución: el resultado negativo sí es «te devuelven»", () => {
+    const texto = textoTrimestre({
+      ...base4T,
+      m303: { c71: -752.97, devolucion: true, presentado: { fecha: "2027-01-20", importe: -752.97 } },
+    });
+    expect(texto).toContain(`303 (IVA): presentado el 20/01: te devuelven ${euros(752.97)}`);
+    expect(texto).not.toContain("a compensar");
+  });
 });

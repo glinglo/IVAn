@@ -68,8 +68,16 @@ function pagoOCobro(importe: number): string {
   return "sin pago";
 }
 
+/** Lo mismo que `pagoOCobro`, pero para el 303: un resultado negativo solo es «te devuelven» si
+ * se pidió la devolución (`devolucion`); si no, queda a compensar (nunca se devuelve de oficio). */
+function pagoOCobro303(importe: number, devolucion: boolean): string {
+  if (importe > 0) return `pagaste ${euros(importe)}`;
+  if (importe < 0) return devolucion ? `te devuelven ${euros(-importe)}` : `a compensar ${euros(-importe)}`;
+  return "sin pago";
+}
+
 function linea303(m: DatosTextoTrimestre303): string {
-  if (m.presentado) return `303 (IVA): presentado el ${fechaCorta(m.presentado.fecha)}: ${pagoOCobro(m.presentado.importe)}`;
+  if (m.presentado) return `303 (IVA): presentado el ${fechaCorta(m.presentado.fecha)}: ${pagoOCobro303(m.presentado.importe, m.devolucion)}`;
   let linea: string;
   if (m.c71 > 0) linea = `🔴 303 (IVA): pagas ${euros(m.c71)}`;
   else if (m.c71 < 0 && m.devolucion) linea = `🟢 303 (IVA): te devuelven ${euros(-m.c71)}`;
