@@ -43,6 +43,7 @@ const libro = (over: Partial<Libro> = {}): Libro => ({
   facturas: [],
   gastos: [],
   presentaciones: [],
+  otrosIngresos: [],
   datos: { facturas: [], gastos: [], cuotaMes: () => 300, bienes: [], pagado130: () => null, ivaCompensarInicial: 0, afectacionVivienda: 0 },
   bienesAproximados: 0,
   cuotasRegistradas: 12,

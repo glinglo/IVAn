@@ -87,14 +87,49 @@ describe("textoTrimestre", () => {
     const lineas = texto.split("\n");
     expect(lineas[1]).toBe(`🟢 303 (IVA): te devuelven ${euros(785)} (incluye ${euros(752.97)} del 2T)`);
     expect(lineas[2]).toBe(`🔴 130 (IRPF): pagas ${euros(21.07)} (en 1T-3T adelantaste ${euros(802.96)} de más; se descuentan aquí)`);
-    expect(lineas[3]).toBe(`   → a fin de trimestre, ≈ ${euros(568.78)}`);
+    expect(lineas[3]).toBe(`   → a fin de trimestre, pagas ≈ ${euros(568.78)}`);
     expect(texto).toContain("Previsión: supone factura de diciembre a Zapflow Oy (3.060,00 €).");
+  });
+
+  it("la línea de previsión del 303 usa las mismas palabras que la suya (te devuelven / a compensar / sin pago)", () => {
+    // 303 a devolver (como en base4T): «te devuelven», con «≈» y sin signo.
+    const conDevolucion = textoTrimestre({ ...base4T, prevision: { m303: -790, resumen: "2 suscripciones (≈ 60,00 €)" } });
+    expect(conDevolucion.split("\n")[2]).toBe(`   → a fin de trimestre, te devuelven ≈ ${euros(790)}`);
+
+    // 303 a compensar (sin devolución): «a compensar».
+    const aCompensar = textoTrimestre({
+      ...base4T,
+      m303: { c71: -2.42, devolucion: false },
+      prevision: { m303: -10, resumen: "2 suscripciones (≈ 60,00 €)" },
+    });
+    expect(aCompensar.split("\n")[2]).toBe(`   → a fin de trimestre, a compensar ≈ ${euros(10)}`);
+
+    // 303 sin pago: «sin pago», sin importe.
+    const sinPago = textoTrimestre({ ...base4T, m303: { c71: 0, devolucion: true }, prevision: { m303: 0, resumen: "2 suscripciones (≈ 60,00 €)" } });
+    expect(sinPago.split("\n")[2]).toBe("   → a fin de trimestre, sin pago");
   });
 
   it("sin previsión (trimestre cerrado o sin supuestos): ninguna línea de más", () => {
     const texto = textoTrimestre(base4T);
     expect(texto).not.toContain("a fin de trimestre");
     expect(texto).not.toContain("Previsión:");
+  });
+
+  it("la Renta estimada, antes del plazo: a pagar con «aparta», o a devolver", () => {
+    const aPagar = textoTrimestre({ ...base4T, renta: { anio: 2026, resultado: 500, apartar: 500 } });
+    const lineaRenta = `Renta 2026 (estimada): ≈ ${euros(500)} a pagar en junio → aparta ≈ ${euros(500)}`;
+    expect(aPagar).toContain(lineaRenta);
+    // Antes del plazo y de la última línea de cierre.
+    expect(aPagar.indexOf(lineaRenta)).toBeLessThan(aPagar.indexOf("Se presenta del"));
+    expect(aPagar.indexOf(lineaRenta)).toBeLessThan(aPagar.lastIndexOf("¿Quieres el detalle"));
+
+    const aDevolver = textoTrimestre({ ...base4T, renta: { anio: 2026, resultado: -281.37, apartar: 0 } });
+    expect(aDevolver).toContain(`Renta 2026 (estimada): te devuelven ≈ ${euros(281.37)}`);
+  });
+
+  it("sin renta: no añade esa línea", () => {
+    const texto = textoTrimestre(base4T);
+    expect(texto).not.toContain("Renta");
   });
 
   it("4T presentado con devolución: el resultado negativo sí es «te devuelven»", () => {

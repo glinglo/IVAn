@@ -4,6 +4,7 @@ import { pygTrimestre } from "@/lib/inicio";
 import { bolsillo, mesesCerrados } from "@/lib/negocio";
 import { amortizacionDelAnioPorBien, type BienCalc } from "@/lib/calculo";
 import { eurosSinCentimos, hoyMadrid, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, sumarDias, trimestreDe } from "@/lib/fiscal";
+import { MINIMO_PERSONAL, rentaDelAnio } from "@/lib/renta";
 import { AccionesCabecera } from "@/components/AccionesCabecera";
 import { Periodo } from "@/components/Periodo";
 import { db } from "@/lib/db";
@@ -64,6 +65,8 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
           const antesDelPeriodo = amortizacionDelAnioPorBien([bienCalc], sumarDias(desde, -1))[0];
           return round2(desdeAnio - antesDelPeriodo);
         });
+
+  const renta = periodo === null ? rentaDelAnio(libro, hoy) : null;
 
   const subtituloPeriodo =
     periodo === null
@@ -219,6 +222,77 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
           «Te queda» y el rendimiento neto no coinciden: la amortización y el 5 % de difícil justificación no salen de tu cuenta; lo que has pagado de
           verdad es el 130 más las retenciones, no el 20 % mensual de arriba; y la Renta ajusta el IRPF al final del año.
         </p>
+
+        {renta && (
+          <>
+            <div className="h-px bg-separator" />
+
+            <h2 className="text-eyebrow text-tertiary">La Renta {anio} estimada</h2>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-body">
+                <span>Base general</span>
+                <span>{eurosSinCentimos(renta.baseGeneral)}</span>
+              </div>
+              <p className="text-caption text-tertiary">El rendimiento de la actividad (con la previsión a 31/12) más los otros ingresos que van a la base general.</p>
+            </div>
+
+            {renta.baseAhorro > 0 && (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-body">
+                  <span>Base del ahorro</span>
+                  <span>{eurosSinCentimos(renta.baseAhorro)}</span>
+                </div>
+                <p className="text-caption text-tertiary">Dividendos, intereses y ganancias patrimoniales (la ganancia, no el precio de venta).</p>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-body">
+                <span>Mínimo personal</span>
+                <span>-{eurosSinCentimos(MINIMO_PERSONAL)}</span>
+              </div>
+              <p className="text-caption text-tertiary">Se aplica primero a la base general; si no la agota, lo que sobra se aplica a la base del ahorro.</p>
+            </div>
+
+            <div className="flex items-center justify-between text-body">
+              <span>Cuota general (escala estatal + catalana)</span>
+              <span>{eurosSinCentimos(renta.cuotaGeneral)}</span>
+            </div>
+            {renta.baseAhorro > 0 && (
+              <div className="flex items-center justify-between text-body">
+                <span>Cuota del ahorro</span>
+                <span>{eurosSinCentimos(renta.cuotaAhorro)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between text-body font-semibold">
+              <span>Cuota total</span>
+              <span>{eurosSinCentimos(renta.cuotaTotal)}</span>
+            </div>
+            <p className="text-caption text-tertiary">Tipo efectivo: {pct(renta.tipoEfectivo, 2)} sobre la base general.</p>
+
+            <div className="h-px bg-separator" />
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between text-body">
+                <span>Pagos a cuenta</span>
+                <span>-{eurosSinCentimos(renta.pagosACuenta)}</span>
+              </div>
+              <p className="text-caption text-tertiary">El 130 del año (presentado o, para el resto, previsto) más las retenciones de las facturas y de los otros ingresos.</p>
+            </div>
+            <div className="flex items-center justify-between text-body font-semibold">
+              <span>Resultado</span>
+              <span>{renta.resultado <= 0 ? `Te devuelven ${eurosSinCentimos(-renta.resultado)}` : `${eurosSinCentimos(renta.resultado)} a pagar en junio`}</span>
+            </div>
+            {renta.apartar > 0 && (
+              <p className="text-caption text-tertiary">Conviene ir apartando ≈ {eurosSinCentimos(renta.apartar)}.</p>
+            )}
+
+            <div className="h-px bg-separator" />
+
+            <p className="text-caption text-tertiary">Esta estimación no tiene en cuenta: {renta.supuestos.join(", ")}.</p>
+          </>
+        )}
       </Card>
     </div>
   );
