@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
-import { Badge, Button, Card, CardHeader, CopyValue, ListGroup, ListItem, PageHeader } from "@glinglo/vela-ds";
+import { Badge, Button, Card, CardHeader, CopyValue, ListGroup, ListItem, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { cargarLibro, ivaSaldoRecuperadoDe, resumenTrimestre, sinDatos, type Casillas303 } from "@/lib/libro";
-import { euros, fechaES, formatoSede, plazoTrimestral } from "@/lib/fiscal";
+import { euros, fechaES, formatoSede, hoyMadrid, plazoTrimestral, rangoTrimestre, trimestreDe } from "@/lib/fiscal";
 import { frase130, frase303, resultado130Mostrado } from "@/lib/impuestos";
+import { modelo130, modelo303 } from "@/lib/calculo";
+import { prevision, resumenSupuestos } from "@/lib/prevision";
 import { PestanasModelo } from "@/components/PestanasModelo";
 import { db } from "@/lib/db";
 
@@ -140,6 +142,21 @@ export default async function Trimestre({
       ? `Solicitud de devolución: ${euros(-aIngresarGrande)} a tu IBAN ${libro.ajustes.iban ?? "falta tu IBAN"}. Hacienda puede pedir justificarlo.`
       : null;
 
+  // Previsión a fin de trimestre (lib/prevision.ts): solo el trimestre en curso, con datos reales
+  // y para el 303 y el 130 (el 349 es informativo). Las casillas de la Sede siguen siendo las reales.
+  const hoy = hoyMadrid();
+  const enCurso = datos && anio === Number(hoy.slice(0, 4)) && t === trimestreDe(hoy).t;
+  let previstoGrande: number | null = null;
+  let resumenPrevision = "";
+  if (enCurso && (modeloFinal === "303" || modeloFinal === "130")) {
+    const { datos: datosPrevistos, supuestos } = prevision(libro, rangoTrimestre(anio, t).hasta, hoy);
+    if (supuestos.length > 0) {
+      resumenPrevision = resumenSupuestos(supuestos);
+      previstoGrande =
+        modeloFinal === "303" ? modelo303(datosPrevistos, anio, t).c71 : resultado130Mostrado(modelo130(datosPrevistos, anio, t).c07).aIngresar;
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -173,6 +190,16 @@ export default async function Trimestre({
                   {fraseGrande && <p className="text-body">{fraseGrande}</p>}
                   {adelantadoDeMas !== null && (
                     <p className="text-body">Has adelantado {euros(adelantadoDeMas)} de más: se recuperan en la Renta.</p>
+                  )}
+                  {previstoGrande !== null && (
+                    <p className="text-body flex items-center gap-1">
+                      A fin de trimestre, ≈ {euros(previstoGrande)}
+                      <Tooltip content={`Supone: ${resumenPrevision}.`}>
+                        <button type="button" aria-label="Qué supone esta previsión" className="text-tertiary">
+                          ⓘ
+                        </button>
+                      </Tooltip>
+                    </p>
                   )}
                 </div>
                 <div className="flex flex-col items-end gap-2">

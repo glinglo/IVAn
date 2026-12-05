@@ -106,7 +106,11 @@ function normalizarProveedor(nombre: string): string {
     .trim();
 }
 
-function claveProveedor(g: { proveedor: string | null; nif: string | null }): string | null {
+/** NIF normalizado, o si no hay, el nombre normalizado: la misma clave de agrupación que usan
+ * `proveedoresQueFaltan`, `suscripciones` y `cambiosGastos`. La reutiliza `lib/prevision.ts` para
+ * encontrar el último gasto real de un proveedor recurrente y copiarlo (base, tipo, IVA, desglose
+ * y uso) en los meses que faltan. */
+export function claveProveedor(g: { proveedor: string | null; nif: string | null }): string | null {
   if (g.nif) return g.nif.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const n = normalizarProveedor(g.proveedor ?? "");
   return n || null;

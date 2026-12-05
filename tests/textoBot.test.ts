@@ -79,6 +79,24 @@ describe("textoTrimestre", () => {
     expect(texto).not.toContain("te devuelven");
   });
 
+  it("con previsión: la línea de fin de trimestre solo en el modelo que cambia más de 5 €", () => {
+    const texto = textoTrimestre({
+      ...base4T,
+      prevision: { m130: 568.78, resumen: "factura de diciembre a Zapflow Oy (3.060,00 €)" },
+    });
+    const lineas = texto.split("\n");
+    expect(lineas[1]).toBe(`🟢 303 (IVA): te devuelven ${euros(785)} (incluye ${euros(752.97)} del 2T)`);
+    expect(lineas[2]).toBe(`🔴 130 (IRPF): pagas ${euros(21.07)} (en 1T-3T adelantaste ${euros(802.96)} de más; se descuentan aquí)`);
+    expect(lineas[3]).toBe(`   → a fin de trimestre, ≈ ${euros(568.78)}`);
+    expect(texto).toContain("Previsión: supone factura de diciembre a Zapflow Oy (3.060,00 €).");
+  });
+
+  it("sin previsión (trimestre cerrado o sin supuestos): ninguna línea de más", () => {
+    const texto = textoTrimestre(base4T);
+    expect(texto).not.toContain("a fin de trimestre");
+    expect(texto).not.toContain("Previsión:");
+  });
+
   it("4T presentado con devolución: el resultado negativo sí es «te devuelven»", () => {
     const texto = textoTrimestre({
       ...base4T,

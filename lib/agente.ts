@@ -8,9 +8,10 @@ import { db } from "./db";
 import { env } from "./env";
 import { euros, hoyMadrid, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
 import { adelantadoAnteriores, cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, resumenTrimestre, siguientesPasos, type Libro } from "./libro";
-import { modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
+import { modelo130, modelo303, modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
-import { textoTrimestre } from "./textoBot";
+import { prevision, resumenSupuestos, type Supuesto } from "./prevision";
+import { textoTrimestre, type DatosTextoTrimestrePrevision } from "./textoBot";
 import { prepararBorrador } from "./facturacion";
 import { enlacePanel } from "./sesion";
 import type { Cliente, Factura } from "./db";
@@ -123,6 +124,9 @@ function datosTextoTrimestre(
   hoy: string,
   anioHoy: number,
   m: { m303: Modelo303; m130: Modelo130; m349: Linea349[] },
+  /** c71/c07 previstos (lib/prevision.ts) y los supuestos, solo si el trimestre está en curso y
+   * hay algo que previsionar. Aquí se decide el umbral de 5 € de cada modelo (ver textoBot.ts). */
+  previsto?: { m303: number; m130: number; supuestos: Supuesto[] },
 ) {
   const presentadoDe = (modelo: string, trimestre: number, calculado: number) => {
     const p = libro.presentaciones.find((x) => x.modelo === modelo && x.anio === anio && x.trimestre === trimestre);
@@ -134,6 +138,18 @@ function datosTextoTrimestre(
   };
   const saldo = ivaSaldoRecuperadoDe(libro.ajustes, anio);
   const plazo = plazoTrimestral(anio, t);
+  let previsionTexto: DatosTextoTrimestrePrevision | undefined;
+  if (previsto) {
+    const cambia303 = Math.abs(previsto.m303 - m.m303.c71) > 5;
+    const cambia130 = Math.abs(previsto.m130 - m.m130.c07) > 5;
+    if (cambia303 || cambia130) {
+      previsionTexto = {
+        ...(cambia303 ? { m303: previsto.m303 } : {}),
+        ...(cambia130 ? { m130: previsto.m130 } : {}),
+        resumen: resumenSupuestos(previsto.supuestos),
+      };
+    }
+  }
   return {
     anio,
     t,
@@ -153,6 +169,7 @@ function datosTextoTrimestre(
     m349: { tieneLineas: m.m349.length > 0, presentado: presentadoFechaDe("349", t) },
     ...(t === 4 ? { m390: { presentado: presentadoFechaDe("390", 0) } } : {}),
     plazo: { apertura: plazo.apertura, fin: plazo.fin, finDomiciliacion: plazo.finDomiciliacion },
+    ...(previsionTexto ? { prevision: previsionTexto } : {}),
   };
 }
 
@@ -173,12 +190,30 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
       const t = Number(e.trimestre ?? (anio === anioHoy ? trimestreDe(hoy).t : 4));
       const libro = await cargarLibro(anio);
       const { m303, m130, m349, presentado } = resumenTrimestre(libro, t);
-      const hasta = anio === anioHoy && t === trimestreDe(hoy).t ? hoy : rangoTrimestre(anio, t).hasta;
+      const enCurso = anio === anioHoy && t === trimestreDe(hoy).t;
+      const hasta = enCurso ? hoy : rangoTrimestre(anio, t).hasta;
+
+      // Previsión a fin de trimestre (lib/prevision.ts): solo si está en curso y hay algo que
+      // previsionar. m130 va como `aIngresar` (nunca negativo) para la herramienta, pero como
+      // `c07` crudo para textoBot (que decide ahí el umbral de 5 € de cada modelo).
+      let previsionHerramienta: { m303: number; m130: number; supuestos: Supuesto[] } | undefined;
+      let previsionParaTexto: { m303: number; m130: number; supuestos: Supuesto[] } | undefined;
+      if (enCurso) {
+        const { datos: datosPrevistos, supuestos } = prevision(libro, rangoTrimestre(anio, t).hasta, hoy);
+        if (supuestos.length > 0) {
+          const m303Previsto = modelo303(datosPrevistos, anio, t);
+          const m130Previsto = modelo130(datosPrevistos, anio, t);
+          previsionHerramienta = { m303: m303Previsto.c71, m130: m130Previsto.aIngresar, supuestos };
+          previsionParaTexto = { m303: m303Previsto.c71, m130: m130Previsto.c07, supuestos };
+        }
+      }
+
       return {
         anio,
         trimestre: t,
-        texto: textoTrimestre(datosTextoTrimestre(libro, anio, t, hoy, anioHoy, { m303, m130, m349 })),
+        texto: textoTrimestre(datosTextoTrimestre(libro, anio, t, hoy, anioHoy, { m303, m130, m349 }, previsionParaTexto)),
         pyg_acumulado: pygHasta(libro, hasta),
+        ...(previsionHerramienta ? { prevision: previsionHerramienta } : {}),
         m303: {
           resultado: m303.c71,
           devengado: m303.c27,
