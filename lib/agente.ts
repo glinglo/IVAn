@@ -34,7 +34,7 @@ Reglas:
 - Clientes UE (Zapflow, Finlandia): sin IVA, inversión del sujeto pasivo, van al 349. Clientes españoles: 21 % de IVA y 15 % de retención.
 - El 390 (resumen anual de IVA) es la suma de los cuatro 303 y se presenta con el del 4T: usa resumen_390.
 - Si algo es una duda fiscal que no puedes resolver con seguridad, dilo y sugiere consultarlo.
-- Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo \`texto\` de \`resumen\` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado y el deducible, solo si pide el detalle.
+- Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo \`texto\` de \`resumen\` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado, el deducible y las notas \`nota_saldo_iva\`/\`nota_devolucion\` del m303 (ya van en \`texto\`), solo si pide el detalle.
 - En Telegram puedes usar **negrita**; nada de tablas ni de títulos con #.`;
 
 const herramientas: Anthropic.Tool[] = [
