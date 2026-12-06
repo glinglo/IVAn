@@ -1,0 +1,232 @@
+# Vistas desde Telegram: preguntas al bot que abren una página hecha para esa pregunta
+
+**Estado:** Aprobado (06/12/2026) · **Fecha:** 04/12/2026 (revisado el 05/12, tras el cierre y las fases H) · **Prioridad:** 2
+
+## Por qué
+
+Jose lo hace todo por Telegram. Hoy, si pregunta «¿cómo va el 3T?», el bot contesta con el texto fijo del trimestre (H.1). La idea es que, además de ese texto, el bot le dé un botón a una **vista**: una página del panel montada para esa pregunta, con las cifras, los gráficos y lo que conviene mirar. En vez de un panel fijo, cada pregunta tiene su página.
+
+Por qué ahora: es el «wow» del proyecto para construir en público (vídeo de 15 segundos: pregunta → botón → página). El 03/12 Abacum presentó «Sparks», que hace algo parecido para equipos de finanzas desde su propio panel. IVAn lo hace para un autónomo y desde Telegram.
+
+Diseño en el lienzo del panel, fila «Idea 04/12 · Vistas que crea el bot desde Telegram» (https://claude.ai/artifact/M9CekvBAAgtGMCAjgatDMf). Las cifras de las maquetas son orientativas (hoja de 2026, redondeadas); las de verdad salen del código.
+
+## Decisiones (Jose, 04/12/2026)
+
+- **Primera versión con tres vistas:** trimestre, previsión del año y camino al objetivo.
+- **Compartir sin euros: fuera** de esta versión (va con la vista previa en Telegram, ver «Fuera»).
+- **Las vistas son vivas:** se guarda la pregunta y sus parámetros, no las cifras. Al abrir el botón días después, las cifras se recalculan. (Cuando exista «Compartir», ese enlace sí guardará una foto fija.)
+
+## Qué cambia respecto al borrador del 04/12
+
+El cierre (PR #34) y las fases H (PR #35-#37) ya están en `wip/v0`. Eso simplifica el plan:
+- **La previsión no inventa una regla nueva:** usa `prevision()` de `lib/prevision.ts` (clientes recurrentes y suscripciones activas), la misma que el bot. Diciembre sale como la última factura de Zapflow.
+- **La Renta estimada** (`rentaDelAnio`, H.3) entra en la vista de previsión.
+- **El 303 del 4T ya lleva el saldo** de 752,97 € y la devolución: la vista lo enseña sin hacer nada.
+- **La migración es la 015** (la 014 es `otros_ingresos`).
+- **El trimestre no necesita herramienta nueva:** `resumen` crea la vista sola, como pidió Jose al principio («me da el resumen que me da ahora y además un link»).
+
+## Principios
+
+1. **Claude no escribe cifras.** Claude elige el tipo de vista y el periodo. Las cifras, la frase de resumen y los avisos los calcula el código.
+2. **La vista y el texto del bot no se pueden contradecir.** Los dos salen de las mismas funciones. Lo que hoy calcula el caso `resumen` de `lib/agente.ts` (303, 130 y 349 del trimestre, presentado o no, y la previsión a fin de trimestre) se saca a una función compartida, y la usan el bot y la vista.
+3. **Bloques, no páginas a medida.** Una vista es una lista de bloques de un catálogo pequeño (cifra, barras por mes, desglose, aviso, impuestos…). En esta versión el código decide qué bloques van en cada tipo según los datos. Que Claude elija los bloques queda para cuando haya más tipos.
+4. **Cada cifra lleva a su origen.** Las líneas del desglose se tocan y abren un `Sheet` con las facturas, los gastos o las cuotas que la forman.
+5. **No se toca `lib/calculo.ts`.**
+
+## Alcance
+
+**Sí:**
+1. Tabla `vistas` (migración `015_vistas.sql`).
+2. `lib/vistas.ts`: catálogo de bloques y composición de las tres vistas (puro, con tests), más crear y cargar.
+3. `resumen` crea la vista del trimestre; herramienta nueva `crear_vista` para la previsión y el objetivo (y para un trimestre si Jose la pide así: «enséñame el 2T»).
+4. Página `/vistas/[id]` en el panel, con componentes de Vela.
+5. El bot manda su respuesta de siempre con un botón «📊 Abrir la vista».
+6. `/acceso`: si el enlace ha caducado pero hay sesión, entra igual (para reabrir una vista días después).
+
+**Fuera:**
+- **Compartir sin euros** y la **vista previa con miniatura en Telegram.** Las dos necesitan una página pública (o una imagen generada) fuera de la sesión. Hoy la vista está detrás de la cookie, así que Telegram no puede hacer la miniatura de la maqueta: en esta versión sale un botón.
+- **Preguntas sugeridas** al pie de la vista («Compáralo con el 3T de 2025»). Telegram no deja abrir un chat con un texto ya escrito; habría que usar `/start` con códigos. Para otra vuelta.
+- Lista de vistas anteriores en el panel.
+- Que Claude elija los bloques.
+
+## Cambios, archivo por archivo
+
+Rama `plan/vistas-desde-telegram`, desde `wip/v0`.
+
+### Datos: migración `015_vistas.sql`
+
+```sql
+-- Vistas que crea el bot al responder una pregunta. Se guarda la pregunta y sus parámetros, no
+-- las cifras: la vista se recalcula cada vez que se abre.
+create table if not exists vistas (
+  id uuid primary key default gen_random_uuid(),
+  titular_id uuid not null default titular_unico() references titulares(id),
+  tipo text not null check (tipo in ('trimestre', 'prevision', 'objetivo')),
+  anio int not null,
+  trimestre int check (trimestre between 1 and 4),
+  pregunta text,
+  created_at timestamptz not null default now()
+);
+alter table vistas enable row level security;
+create index if not exists vistas_titular_idx on vistas (titular_id, created_at desc);
+```
+
+Los permisos de `service_role` ya los dan los privilegios por defecto de la 005.
+
+**SQL para Jose (en Supabase, antes de fusionar):** el contenido de la migración y, para comprobarlo, `select count(*) from vistas;` (debe dar 0).
+
+### Cálculo compartido del trimestre
+
+- Sacar de `ejecutar("resumen")` en `lib/agente.ts` el cálculo del trimestre a una función pura, p. ej. `trimestreCompleto(libro, anio, t, hoy)` en `lib/libro.ts` (o un archivo nuevo `lib/trimestre.ts`). Devuelve lo que ya se calcula: `m303`, `m130`, `m349`, lo presentado de cada modelo, `enCurso`, la previsión a fin de trimestre (`prevision` + `modelo303`/`modelo130` con sus `supuestos`) y la nota del saldo/devolución del 4T.
+- `resumen` pasa a usarla. **Lo que devuelve `resumen` y su `texto` no cambian** (los tests de `textoBot` y las conversaciones de integración tienen que seguir igual).
+
+### `lib/negocio.ts`
+
+- `bolsilloMes(libro, mes, prev?: Prevision)`: si llega `prev`, suma al facturado y a los gastos del mes los `supuestos` de ese mes (los gastos de vivienda con la afectación, como hoy) y calcula el IRPF con `prev.datos`. Sin `prev`, exactamente igual que hoy (los tests de Inicio no cambian).
+- `escenarioObjetivo(b: Bolsillo, deltaFacturacionMensual: number): number` = `round2(b.alMes + 0,8 × delta)`. Es la misma aproximación que `facturacionParaObjetivo` (IRPF al 20 % del beneficio, gastos y cuota iguales).
+
+### `lib/vistas.ts` (nuevo)
+
+```ts
+export type TipoVista = "trimestre" | "prevision" | "objetivo";
+export interface ParamsVista { id: string; tipo: TipoVista; anio: number; trimestre: number | null; pregunta: string | null; creada: string }
+
+export type Bloque =
+  | { tipo: "cifra"; titulo: string; valor: number; unidad?: "al mes"; aprox?: boolean; nota?: string; comparaciones?: { texto: string; pct: number | null }[] }
+  | { tipo: "barrasMes"; titulo: string; meses: { mes: string; estimado?: boolean; abierto?: boolean; porCliente: { cliente: string; base: number }[] }[] }
+  | { tipo: "desglose"; titulo: string; lineas: LineaDesglose[]; total: { texto: string; valor: number } }
+  | { tipo: "aviso"; tono: "atencion" | "info" | "bien"; texto: string }
+  | { tipo: "impuestos"; titulo: string; filas: FilaImpuesto[]; nota?: string; plazo?: string }
+  | { tipo: "anioAnio"; anios: { anio: number; valor: number; estimado?: boolean }[] }
+  | { tipo: "progreso"; actual: number; objetivo: number }
+  | { tipo: "escenarios"; filas: Escenario[]; nota: string }
+  | { tipo: "supuestos"; lineas: string[] };
+
+export interface LineaDesglose { texto: string; valor: number; origen: { texto: string; valor: number; href?: string }[] } // valor con signo
+export interface FilaImpuesto { modelo: "303" | "130" | "349"; casilla: string; importe: number; estado: "presentado" | "calculado" | "previsto"; frase: string; fecha?: string }
+export interface Escenario { texto: string; teQuedaAlMes: number; pctObjetivo: number; dependenciaPct: number | null; llega: boolean; destacado?: boolean }
+
+export interface VistaCompuesta { titulo: string; frase: string; periodo: string; bloques: Bloque[]; datos: Record<string, number | string | null> }
+
+export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCompuesta
+export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta
+export function vistaObjetivo(ctx: CtxVista, anio: number): VistaCompuesta
+export async function cargarCtxVista(anio: number, hoy: string): Promise<CtxVista> // libro del año (y del anterior si hace falta), histórico de ingresos
+export async function crearVista(p: Omit<ParamsVista, "id" | "creada">): Promise<string> // inserta y devuelve el id
+export async function cargarVista(id: string): Promise<ParamsVista | null>
+```
+
+`frase` es el resumen de una o dos frases que va arriba de la página. `datos` son cifras clave ya redondeadas, por si Claude necesita alguna para contestar.
+
+Las frases de impuestos («pagas», «te devuelven», «a compensar») salen de los mismos textos de `lib/textoBot.ts` / `lib/impuestos.ts` que usa el bot, para que diga lo mismo. Sin `**`: la página no es Telegram.
+
+**Vista «trimestre» (`anio`, `t`):**
+- Título «Tu {t}T de {anio}»; periodo «julio–septiembre».
+- Frase: «Facturaste {X}, un {N} % más/menos que en el {t−1}T» y, si hay histórico, «y un {M} % más/menos que en el {t}T de {anio−1}». El trimestre anterior al 1T es el 4T del año anterior (otro `cargarLibro`). El mismo trimestre del año anterior sale de `cargarHistoricoIngresos` (acumulado del 130 del {t}T menos el del {t−1}T) o del libro de ese año si tiene facturas.
+- Bloques:
+  1. `cifra` facturado del trimestre (base), con las dos comparaciones.
+  2. `barrasMes` con los tres meses, apilado por cliente.
+  3. `aviso` si el cliente principal del año facturó en algún mes del trimestre menos del 75 % de su mediana mensual del año: «En agosto {cliente} facturó {X}, un {N} % menos que un mes normal ({mediana})». Y si en el trimestre hay clientes que no estaban en el anterior: «Sin {cliente}, el trimestre habría bajado un {N} %».
+  4. `desglose` «Te quedó limpio», con `bolsillo(libro, mesesCerrados(anio, t, hoy))`: facturado (origen: sus facturas, con enlace al PDF por `/api/archivo` si la factura tiene archivo guardado), gastos (origen: sus gastos, con «Casa 20,15 %» en los de vivienda), cuota de autónomo (origen: los meses) e IRPF a cuenta (origen: «20 % del beneficio de cada mes», enlace a «Cómo se calcula»). Total y «≈ {alMes} al mes».
+  5. `impuestos` con `trimestreCompleto`: 303 [71], 130 [19] y 349. Presentado: el importe presentado y su fecha. Sin presentar: el calculado y el plazo. En el 4T, la nota del saldo de 752,97 € y de la devolución, como en el bot.
+- **Trimestre en curso** (p. ej. el 4T en diciembre): el facturado y las barras llevan lo que haya hasta hoy, con el mes abierto marcado; el desglose solo los meses cerrados (como Inicio); los impuestos como «previsto a fin de trimestre» con sus supuestos (`resumenSupuestos`), igual que el texto del bot.
+
+**Vista «previsión» (`anio`):**
+- Para el año en curso. Para un año cerrado, la misma vista sin meses estimados (título «Tu {anio}»).
+- Con `prev = prevision(libro, \`${anio}-12-31\`, hoy)`.
+- Frase: «Si se repite lo de siempre, cierras {anio} con ≈ {X} facturados, un {N} % más/menos que en {anio−1}». Si los tres años anteriores ya bajaban, añade «Es el tercer año seguido que facturas menos» (solo si es verdad con el histórico).
+- Bloques:
+  1. `cifra` ≈ total del año, con «{real} ya facturados + ≈ {previsto} en {meses}».
+  2. `barrasMes` de los 12 meses, con los estimados marcados.
+  3. `anioAnio`: histórico del 130 del 4T de los tres años anteriores más el actual estimado.
+  4. `cifra` «Te quedará limpio» (≈ al mes): `bolsillo` de los meses cerrados más los que faltan con `bolsilloMes(libro, mes, prev)`. Con `progreso` si hay objetivo.
+  5. `impuestos` del 4T: el 303 y el 130 previstos a fin de trimestre con `trimestreCompleto` (con los datos del 05/12, el 303 ≈ 785 € a devolver y el 130 ≈ 592 €), y la nota del saldo.
+  6. `cifra` «Renta {anio} estimada» con `rentaDelAnio`: «te devuelven ≈ X» o «pagas ≈ X», y «aparta ≈ {apartar}» si toca. Con la nota de que es una estimación.
+  7. `supuestos`: `resumenSupuestos(prev.supuestos)` y «ningún cliente nuevo».
+
+**Vista «objetivo» (`anio`):**
+- Si no hay `ajustes.objetivo_neto_mensual`: la vista dice cómo ponerlo (`/ajustes objetivo: 3000`) y nada más.
+- Frase: «Te faltan ≈ {X} limpios al mes» o «Ya llegas a tu objetivo»; y cuál es el camino que más ayuda.
+- Bloques: `cifra` «Hoy te queda limpio» (`bolsillo` de los meses cerrados del año) con `progreso`; `cifra` doble «Facturas {facturado/n} al mes · Harían falta ≈ {facturacionParaObjetivo}» (la misma función que Inicio); `escenarios`; nota del cálculo.
+- **Escenarios** (con `escenarioObjetivo`):
+  - «Subir a {cliente principal} un 10 %»: delta = 10 % de su media mensual.
+  - «Un proyecto como el de {otro cliente} cada mes»: delta = la base media de las facturas de los clientes que no son el principal. Solo si hay alguno.
+  - «Un cliente nuevo de {D} al mes»: D = lo que falta entre 0,8, redondeado hacia arriba a 50 €, así que siempre llega. Se marca como `destacado`.
+  - Para cada uno, la parte del cliente principal después del cambio (riesgo desde el 70 %, como `dependencia`).
+
+### Agente: `lib/agente.ts`
+
+- **`resumen`:** gana una propiedad opcional `pregunta` («La pregunta de Jose tal cual»). Al final crea la vista del trimestre (`crearVista({ tipo: "trimestre", anio, trimestre: t, pregunta })`) y la deja preparada para el botón (ver abajo). **No** añade el enlace al JSON que ve Claude, para que no lo pegue en el texto.
+- **Herramienta nueva `crear_vista`:**
+  ```ts
+  {
+    name: "crear_vista",
+    description: "Prepara una página del panel para la pregunta de Jose; el bot pone el botón para abrirla. Úsala cuando pregunte cómo cerrará el año (prevision) o qué le falta para su objetivo (objetivo). Para cómo va un trimestre usa resumen, que ya la prepara; usa tipo trimestre solo si pide ver un trimestre sin preguntar por los impuestos.",
+    input_schema: { type: "object", properties: {
+      tipo: { type: "string", enum: ["trimestre", "prevision", "objetivo"] },
+      anio: { type: "integer" }, trimestre: { type: "integer", minimum: 1, maximum: 4 },
+      pregunta: { type: "string", description: "La pregunta de Jose tal cual" } }, required: ["tipo", "pregunta"] },
+  }
+  ```
+  Devuelve `{ ok, titulo, frase, datos }` (sin enlace). Por defecto: año actual; trimestre actual.
+- En `SISTEMA`: «Cuando prepares una vista, contesta como siempre (en un trimestre, el `texto` de `resumen` tal cual; en la previsión o el objetivo, 2-4 frases a partir de su `frase` y sus `datos`). No pegues enlaces: el botón lo pone el bot.»
+- `responder` devuelve `{ texto: string; vista?: { url: string; titulo: string } }` en vez de `string`. `url` = `enlacePanel(\`/vistas/${id}\`)`. Si en la misma respuesta se crean varias vistas, va la última.
+
+### Bot: `lib/bot.ts`
+
+- Donde hoy responde con `aHtmlTelegram(respuesta)` y `parse_mode: "HTML"`: si hay `vista`, añade `reply_markup: new InlineKeyboard().url("📊 Abrir la vista", vista.url)` y `link_preview_options: { is_disabled: true }`. **También en el reenvío en texto plano** cuando falla el HTML.
+- `AYUDA`: «📊 "¿Cómo va el 3T?", "¿cómo cierro el año?", "¿qué me falta para los 3.000 €?" → te contesto y te preparo una página con los detalles».
+- Adaptar los demás sitios que llaman a `responder` (y `scripts/integracion`) al nuevo tipo de vuelta.
+
+### Acceso: `app/acceso/route.ts` y `app/sin-acceso/page.tsx`
+
+- Si el token del enlace no vale **pero hay cookie de sesión válida**, redirige a `rutaSegura(ir)` en vez de a `/sin-acceso`. Así el botón de una vista funciona días después mientras dure la sesión (30 días). (`/vistas/{uuid}` ya pasa `rutaSegura`.)
+- Si no hay sesión: `/sin-acceso?caducado=1` con «El enlace ha caducado. Pídele la vista otra vez a IVAn o escribe /panel».
+
+### Página: `app/(panel)/vistas/[id]/page.tsx` y `components/vistas/*`
+
+- Dentro del grupo `(panel)`: mismo layout (sesión, menú, cabecera móvil).
+- `cargarVista(id)` (si el id no es un uuid o no existe: «Esta vista no existe» y un enlace a Inicio). Calcula con `cargarCtxVista` y la función de su tipo.
+- Cabecera: chip con la pregunta, título, frase y «Creada el {fecha} a las {hora} · cifras de hoy». Botón «Volver al bot» (`https://t.me/Ivanelgestorbot`, como en Inicio).
+- Un componente por tipo de bloque en `components/vistas/`: `BloqueCifra`, `BloqueBarrasMes` (`BarChart` o `StackedBar` de Vela), `BloqueDesglose` (`ListGroup` y `Sheet` con el origen), `BloqueAviso` (`NoticeCard`), `BloqueImpuestos`, `BloqueAnioAnio`, `BloqueProgreso` (`Meter`), `BloqueEscenarios`, `BloqueSupuestos`. Y `Bloques.tsx`, que recorre la lista.
+- **Regla aprendida (G.3):** los componentes de Vela son de cliente. A los bloques se les pasan datos (los `Bloque` son serializables), nunca funciones. Solo tokens de Vela, sin colores hex.
+- Móvil primero (las maquetas son de 390 px); en escritorio, una columna centrada de ancho de lectura.
+
+### Copia de seguridad: `lib/copia.ts`
+
+- Añadir `vistas` a `TABLAS` (después de `mensajes`) y a `CLAVE_ORDEN` (`id`).
+
+## Cómo sabremos que está bien
+
+**Tests (`tests/vistas.test.ts`, con un libro de prueba con las facturas 00326-00337 de la hoja de 2026, como en `tests/prevision.test.ts`):**
+- Trimestre 3T de 2026: facturado 8.580 €; meses 3.020 / 2.540 / 3.020; Zapflow 7.560 € y Volta 1.020 €; frente al 2T (8.760 €) −2 %; sale el aviso de agosto (Zapflow 1.520 €) y el de «Sin Volta, habría bajado un 14 %».
+- Trimestre en curso (hoy 2026-12-04, 4T): desglose solo con octubre y noviembre; diciembre marcado como abierto; impuestos «previsto a fin de trimestre».
+- **Mismas cifras que el bot:** para el mismo libro y trimestre, los importes del bloque `impuestos` son los mismos que usa el `texto` de `resumen`.
+- Previsión con hoy 2026-12-04: real 32.520 €; diciembre previsto 3.060 € (Zapflow recurrente); total 35.580 €; frente a 2025 (46.263,55 € del histórico) −23 %; la Renta del bloque es la de `rentaDelAnio`.
+- `bolsilloMes(libro, mes)` sin `prev` da lo mismo que antes; con `prev`, un mes sin facturas reales lleva la factura prevista.
+- Objetivo: `escenarioObjetivo(b, 0)` = `b.alMes`; el escenario del cliente nuevo siempre da `llega: true`; sin objetivo, la vista solo trae el aviso de cómo ponerlo.
+- Los `Bloque` pasan por `JSON.stringify` sin perder nada (ni funciones ni fechas como objetos).
+- Agente: `resumen` crea una fila en `vistas` y `responder` devuelve `vista`; `crear_vista` con tipo desconocido devuelve error y no crea fila.
+- Acceso: enlace caducado con cookie válida → redirige a `ir`; sin cookie → `/sin-acceso?caducado=1`.
+- No cambian `calculo.test.ts`, `textoBot.test.ts`, `prevision.test.ts`, `renta.test.ts` ni `negocio.test.ts`.
+
+**Integración (en el Mac de Jose):** conversaciones nuevas en `scripts/integracion/conversaciones.ts`: «¿cómo va el tercer trimestre?» → contesta con el texto de siempre, hay una fila en `vistas` y la respuesta lleva el botón con `/acceso?…&ir=/vistas/…`; «¿cómo cierro el año?» → `crear_vista` con tipo `prevision`. Las conversaciones que ya existen siguen pasando.
+
+**Humo:** añadir a `npm run humo` una vista de cada tipo (con datos falsos).
+
+**Revisión visual:** en la vista previa de Vercel, en móvil y escritorio, comparando con las maquetas del lienzo. Y la prueba de verdad: hacerle al bot de producción las tres preguntas de la maqueta.
+
+`npm test`, typecheck y build en verde.
+
+## Riesgos y dudas
+
+- **Que Claude no llame a `crear_vista`** cuando toca (o la llame para todo). En el trimestre no depende de Claude (lo hace `resumen`). Para lo demás, se ajusta la descripción tras unos días de uso.
+- **Un botón en cada respuesta de trimestre:** si Claude usa `resumen` para otra cosa (p. ej. «¿cuánto llevo facturado?»), también saldrá el botón. Se acepta; si molesta, solo se pone cuando la pregunta es sobre el trimestre.
+- **El enlace caduca a los 15 minutos** si no hay sesión en ese navegador. Telegram abre los enlaces en su navegador interno, que puede no tener la cookie del panel: la primera vez entra por el token y después dura 30 días. Comprobarlo en el iPhone de Jose.
+- **Las cifras de la maqueta no son las de la vista:** la maqueta usó la hoja (sin los Cursor añadidos el 23/11 ni los suministros). Que no sorprenda una diferencia de unos euros.
+- **La previsión se equivoca un poco por arriba** en el 130 (Anthropic Ireland y Supabase aún no cuentan como suscripciones; ver H.2). La vista dice lo mismo que el bot.
+- **Coste:** una fila más por pregunta y, en previsión y objetivo, una llamada a la herramienta más; céntimos.
+
+## Notas de ejecución
+
+(Las rellena Claude Code.)
