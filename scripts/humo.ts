@@ -10,6 +10,7 @@
 import { execSync, spawn, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
 import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
 import * as F from "./integracion/fakes";
 
 const RAIZ = path.resolve(import.meta.dirname, "..");
@@ -19,7 +20,7 @@ const BASE = `http://localhost:${NEXT_PUERTO}`;
 
 // `redirigeA`: la ruta debe acabar, tras seguir la redirección, en esa otra (p. ej. un año sin
 // datos en IVAn tiene que abrir el año en curso). Sin ella, basta con que dé 200 donde esté.
-const RUTAS: { ruta: string; redirigeA?: string }[] = [
+const RUTAS_BASE: { ruta: string; redirigeA?: string }[] = [
   { ruta: "/" },
   { ruta: "/?anio=2026&periodo=4" },
   { ruta: "/?anio=2025", redirigeA: "/" },
@@ -81,6 +82,32 @@ async function main() {
 
   console.log(`Arrancando el servidor simulado en el puerto ${F.PUERTO}…`);
   const fake = await F.arrancar();
+
+  console.log("Creando una vista de cada tipo…");
+  const db = createClient(`http://localhost:${F.PUERTO}`, F.jwt("service_role"));
+  // reset-db.sh fuerza a cerrarse la conexión que PostgREST tenía abierta (drop database ... with
+  // force): hay que esperar a que se reconecte y recargue el esquema antes de usar la tabla nueva.
+  for (let intentos = 0; ; intentos++) {
+    const { error } = await db.from("vistas").select("id").limit(1);
+    if (!error) break;
+    if (intentos >= 40) throw new Error(`PostgREST no ve la tabla vistas tras ${intentos * 300} ms: ${error.message}`);
+    await esperar(300);
+  }
+  const nuevaVista = async (fila: { tipo: string; anio: number; trimestre?: number; pregunta: string }) => {
+    const { data, error } = await db.from("vistas").insert(fila).select("id").single();
+    if (error) throw new Error(`no se pudo crear la vista ${fila.tipo}: ${error.message}`);
+    return data.id as string;
+  };
+  const idTrimestre = await nuevaVista({ tipo: "trimestre", anio: 2026, trimestre: 3, pregunta: "¿Cómo va el 3T?" });
+  const idPrevision = await nuevaVista({ tipo: "prevision", anio: 2026, pregunta: "¿Cómo va a cerrar el año?" });
+  const idObjetivo = await nuevaVista({ tipo: "objetivo", anio: 2026, pregunta: "¿Qué me falta para llegar al objetivo?" });
+  const RUTAS: { ruta: string; redirigeA?: string }[] = [
+    ...RUTAS_BASE,
+    { ruta: `/vistas/${idTrimestre}` },
+    { ruta: `/vistas/${idPrevision}` },
+    { ruta: `/vistas/${idObjetivo}` },
+    { ruta: "/vistas/00000000-0000-0000-0000-000000000000" }, // no existe: la página la trata, no da 500
+  ];
 
   let next: ChildProcess | null = null;
   const fallos: string[] = [];

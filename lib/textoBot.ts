@@ -103,7 +103,7 @@ function pagoOCobro303(importe: number, devolucion: boolean): string {
 /** «pagas X» / «te devuelven X» / «a compensar X» / «sin pago», en presente: las mismas palabras
  * de `linea303`, para reutilizar en la línea de previsión (`aproximado`: con «≈» delante del
  * importe). Un resultado negativo solo es «te devuelven» si se pidió la devolución. */
-function fraseResultado303(c71: number, devolucion: boolean, aproximado = false): string {
+export function fraseResultado303(c71: number, devolucion: boolean, aproximado = false): string {
   const marca = aproximado ? "≈ " : "";
   if (c71 > 0) return `pagas ${marca}${euros(c71)}`;
   if (c71 < 0) return devolucion ? `te devuelven ${marca}${euros(-c71)}` : `a compensar ${marca}${euros(-c71)}`;
@@ -123,7 +123,7 @@ function linea303(m: DatosTextoTrimestre303): string {
 
 /** «pagas X» / «sin pago», en presente: las mismas palabras de `linea130`, con el importe de
  * `resultado130Mostrado` (nunca negativo). Para reutilizar en la línea de previsión. */
-function fraseResultado130(c07: number, aproximado = false): string {
+export function fraseResultado130(c07: number, aproximado = false): string {
   const mostrado = resultado130Mostrado(c07);
   return mostrado.aIngresar > 0 ? `pagas ${aproximado ? "≈ " : ""}${euros(mostrado.aIngresar)}` : "sin pago";
 }

@@ -224,6 +224,51 @@ async function main() {
     for (const t of [1, 2, 3]) await db().from("presentaciones").update({ casillas: null }).eq("modelo", "303").eq("anio", 2026).eq("trimestre", t);
   });
 
+  await caso("«¿cómo va el tercer trimestre?» prepara la vista del 3T y el bot ofrece el botón", async () => {
+    F.guionClaude.push(agente(usar("resumen", { anio: 2026, trimestre: 3, pregunta: "¿cómo va el tercer trimestre?" })), (p) => {
+      const r = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto(r.texto)];
+    });
+    await mensaje("¿cómo va el tercer trimestre?");
+    const m = ultimoConBotones();
+    assert.match(JSON.stringify(m.params.reply_markup), /\/acceso\?t=.+&ir=%2Fvistas%2F[0-9a-f-]{36}/);
+    const { data: vistas } = await db().from("vistas").select("*").order("created_at", { ascending: false }).limit(1);
+    assert.equal(vistas![0].tipo, "trimestre");
+    assert.equal(vistas![0].anio, 2026);
+    assert.equal(vistas![0].trimestre, 3);
+    assert.equal(vistas![0].pregunta, "¿cómo va el tercer trimestre?");
+  });
+
+  await caso("«¿cómo cierro el año?» usa crear_vista (previsión) y el bot ofrece el botón", async () => {
+    let r: any;
+    F.guionClaude.push(agente(usar("crear_vista", { tipo: "prevision", anio: 2026, pregunta: "¿cómo cierro el año?" })), (p) => {
+      r = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto(r.frase)];
+    });
+    await mensaje("¿cómo cierro el año?");
+    assert.equal(r.ok, true);
+    assert.equal(ultimoTexto(), r.frase);
+    const m = ultimoConBotones();
+    assert.match(JSON.stringify(m.params.reply_markup), /\/acceso\?t=.+&ir=%2Fvistas%2F[0-9a-f-]{36}/);
+    const { data: vistas } = await db().from("vistas").select("*").order("created_at", { ascending: false }).limit(1);
+    assert.equal(vistas![0].tipo, "prevision");
+    assert.equal(vistas![0].pregunta, "¿cómo cierro el año?");
+  });
+
+  await caso("crear_vista con un tipo desconocido no crea fila y avisa a Claude", async () => {
+    const { count: antes } = await db().from("vistas").select("id", { count: "exact", head: true });
+    let r: any;
+    F.guionClaude.push(agente(usar("crear_vista", { tipo: "no-existe", pregunta: "algo raro" })), (p) => {
+      r = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto("No sé prepararte esa vista.")];
+    });
+    await mensaje("algo raro");
+    assert.equal(r.ok, false);
+    assert.match(r.error, /tipo desconocido/);
+    const { count: despues } = await db().from("vistas").select("id", { count: "exact", head: true });
+    assert.equal(despues, antes);
+  });
+
   await caso("La segunda consulta lleva el historial de la primera", async () => {
     let p: any;
     F.guionClaude.push((x) => {

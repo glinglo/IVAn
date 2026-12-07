@@ -37,7 +37,7 @@ const AYUDA = `Soy IVAn, tu gestor. Háblame normal, por escrito o con notas de 
 📸 Mándame la foto o el PDF de un gasto → lo leo, lo clasifico y lo guardas con ✅.
 📥 Si me mandas el PDF de una factura tuya hecha en Selfconta, la registro con su número.
 ✏️ Para corregir un borrador, respóndele a su mensaje («la base es 41», «es de Irlanda»).
-📊 «¿Cómo va el trimestre?», «¿cuánto llevo facturado?», «¿qué tengo pendiente?»
+📊 «¿Cómo va el 3T?», «¿cómo cierro el año?», «¿qué me falta para los 3.000 €?» → te contesto y te preparo una página con los detalles
 ✅ «Presentado el 303 del 4T, 0 €» → lo apunto.
 
 Atajos: /panel (enlace al panel) · /exportar (Excel) · /pdf 00337 · /clientes · /ajustes
@@ -243,14 +243,16 @@ async function procesarTexto(ctx: Context, texto: string, respondeA?: number) {
     }
   }
   await ctx.replyWithChatAction("typing").catch(() => {});
-  const respuesta = await responder(texto, acciones(ctx));
+  const { texto: respuesta, vista } = await responder(texto, acciones(ctx));
+  const botonVista = vista ? new InlineKeyboard().url("📊 Abrir la vista", vista.url) : undefined;
+  const opcionesVista = { link_preview_options: { is_disabled: true } };
   try {
-    await ctx.reply(aHtmlTelegram(respuesta), { parse_mode: "HTML" });
+    await ctx.reply(aHtmlTelegram(respuesta), { parse_mode: "HTML", reply_markup: botonVista, ...(vista ? opcionesVista : {}) });
   } catch (e) {
     // Si el ** de la respuesta no cierra bien, Telegram rechaza el HTML («can't parse entities»):
     // se reenvía en texto plano, sin los **, en vez de dejar a Jose sin respuesta.
     if (e instanceof GrammyError && e.description.includes("can't parse entities")) {
-      await ctx.reply(respuesta.replace(/\*\*/g, ""));
+      await ctx.reply(respuesta.replace(/\*\*/g, ""), { reply_markup: botonVista, ...(vista ? opcionesVista : {}) });
       return;
     }
     throw e;

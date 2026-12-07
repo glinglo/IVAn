@@ -229,4 +229,64 @@ Las frases de impuestos («pagas», «te devuelven», «a compensar») salen de 
 
 ## Notas de ejecución
 
-(Las rellena Claude Code.)
+Ejecutado el 06/12/2026 en la rama `plan/vistas-desde-telegram`. Sin commit ni push (pendiente del
+OK de Jose); la migración 015 no se ha aplicado a ningún Supabase real, solo al Postgres de
+pruebas de `scripts/integracion/`.
+
+**Archivos nuevos:**
+- `supabase/migrations/015_vistas.sql` (tal cual el plan).
+- `lib/trimestre.ts`: extrae `trimestreCompleto()` de lo que antes estaba inline en el caso
+  `resumen` de `lib/agente.ts`, para que `resumen` y `lib/vistas.ts` compartan exactamente el mismo
+  cálculo.
+- `lib/vistas.ts`: el catálogo de `Bloque`, `cargarCtxVista`, `crearVista`/`cargarVista` y las tres
+  vistas (`vistaTrimestre`, `vistaPrevision`, `vistaObjetivo`), como describe el plan.
+- `app/(panel)/vistas/[id]/page.tsx` y `components/vistas/*` (`Bloques` + un componente por tipo de
+  bloque): cabecera con la pregunta, el título, la frase, «Creada el… · cifras de hoy» y el botón
+  «Volver al bot»; cada bloque en su `Card` (menos `aviso`, que ya es tarjeta con `NoticeCard`).
+- `tests/vistas.test.ts`: fixture de 2026 con las cifras exactas del plan (3T = 8.580 €, Zapflow
+  7.560 € + Volta 1.020 €, agosto 1.520 €; real a noviembre 32.520 €; previsión 35.580 €; −23 %
+  frente al histórico de 2025). 14 pruebas, todas las del apartado «Cómo sabremos que está bien»
+  que son función pura; ver más abajo las que no lo son.
+
+**Archivos modificados:** `lib/agente.ts` (`pregunta` en `resumen`, herramienta `crear_vista`,
+`ContextoEjecucion` para que `responder()` devuelva `{texto, vista?}` sin que Claude vea nunca la
+URL), `lib/textoBot.ts` (exporta `fraseResultado303`/`fraseResultado130` para que `lib/vistas.ts`
+use las mismas frases que el bot), `lib/negocio.ts` (`bolsilloMes` acepta una `Prevision` opcional;
+`escenarioObjetivo`), `lib/bot.ts` (botón «📊 Abrir la vista» cuando `responder()` trae `vista`;
+`AYUDA` menciona las preguntas nuevas), `app/acceso/route.ts` y `app/sin-acceso/page.tsx` (enlace
+caducado con sesión válida → `rutaSegura(ir)`; sin sesión → `/sin-acceso?caducado=1`), `lib/copia.ts`
+(`vistas` en `TABLAS` y `CLAVE_ORDEN`), `scripts/humo.ts` (crea una vista de cada tipo por
+`@supabase/supabase-js` antes de pedir las rutas, y comprueba también un id que no existe),
+`scripts/integracion/conversaciones.ts` (las dos conversaciones del plan más una tercera: tipo
+desconocido en `crear_vista` no crea fila).
+
+**Decisiones donde el plan dejaba margen:**
+- Título de `vistaPrevision`: «Tu previsión de {año}» cuando el año sigue abierto (hay meses que
+  previsionar) y «Tu {año}» cuando ya cerró (sin meses nuevos que estimar): la palabra «previsión»
+  solo si hay algo previsto.
+- El bloque «Te quedó limpio» (`desglose`) reutiliza `mesesCerrados()` tal cual (lo mismo que
+  Inicio) en vez de añadir un filtro propio: ya hace lo que pide el plan («solo los meses
+  cerrados»).
+- El 349 del bloque `impuestos` nunca pasa a `estado: "previsto"` (solo el 303 y el 130): es
+  informativo y el texto del bot (`textoTrimestre`) tampoco lo previsiona; la vista no puede decir
+  algo que el bot no dice.
+- `BloqueBarrasMes`/`BloqueAnioAnio` usan `BarChart` de Vela en modo apilado (`stacked`) con un
+  color por cliente/año, en el orden en que aparecen (sin paleta fija más allá de las variables de
+  Vela).
+- `BloqueDesglose` abre un `Sheet` por línea con su `origen` (como pide «con Sheet para el origen»);
+  los que tienen `href` enlazan al PDF con `target="_blank"`, como `VisorArchivo.tsx`.
+
+**Lo que no se ha podido probar con `npm test`** (son de infraestructura, no de cálculo puro) **y
+sí se ha probado a mano, contra el Postgres + PostgREST de pruebas:**
+- `scripts/integracion/conversaciones.ts`: las 72 conversaciones pasan, incluidas las 3 nuevas
+  (botón con el enlace a `/vistas/…`, fila en `vistas` con la pregunta tal cual, y `crear_vista` con
+  un tipo desconocido que no crea fila).
+- `npm run humo`: las 22 rutas dan 200, incluidas las tres vistas (trimestre, previsión, objetivo)
+  y un id inexistente (que pinta «Esta vista no existe», no un 500).
+- La copia semanal y su restauración (ya en `conversaciones.ts`) incluyen `vistas` sin tocar nada
+  más: confirma que `lib/copia.ts` quedó bien.
+
+**Sin discrepancias plan↔código:** todo lo del plan encajó con el código tal cual estaba; no hizo
+falta pararse a improvisar ninguna pieza.
+
+`npm test` (257/257), `npx tsc --noEmit` y `npm run build` en verde.
