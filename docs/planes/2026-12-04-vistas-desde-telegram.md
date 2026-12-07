@@ -323,3 +323,46 @@ contra el Postgres + PostgREST de pruebas (no contra ningún Supabase real).
 Todo en 4 commits sobre `plan/vistas-desde-telegram`, sin push ni PR (a la espera del OK de Jose):
 el trabajo de las vistas, el merge con `wip/v0`, el `package-lock.json` y este estilo de Vela 1.1.
 Sin discrepancias plan↔código.
+
+### Arreglos de la revisión del PR #41 (07/12/2026)
+
+Los 5 puntos de la revisión de Claude al PR #41, en la misma rama:
+
+1. **`plazo` de un trimestre cerrado sin presentar.** `vistaTrimestre` decía siempre «Hasta fin de
+   trimestre, previsto…», también si el trimestre ya había cerrado. Ahora solo dice eso si
+   `tc.enCurso`; si está cerrado y sin presentar el 303, el plazo real, con el mismo texto que usa
+   el bot (se extrajo `frasePlazo` de `textoTrimestre` a `lib/textoBot.ts`, para que no puedan
+   divergir). Si ya está presentado, sin nota de plazo. Test: 4T de 2026 con hoy `2027-01-10`.
+2. **Mes en curso vacío en `vistaPrevision`.** La barra del mes en curso tomaba solo
+   `libro.facturas` (reales), así que salía vacía aunque `prev.datos.facturas` (lo que ya cuenta el
+   total) tuviera la factura prevista. Ahora el mes en curso usa `prev.datos.facturas` como los
+   futuros, y solo se marca `estimado` si de verdad hay un supuesto de factura ese mes. Test: hoy
+   `2026-12-04`, la barra de diciembre lleva los 3.060 € de Zapflow marcados como estimados.
+3. **1T sin histórico del trimestre anterior.** Si el libro del año anterior no tiene facturas del
+   4T, `vistaTrimestre` no caía al histórico para el trimestre anterior (solo lo hacía para «el
+   mismo trimestre del año anterior»): nueva función `valorTrimestreDeAnio` (libro si tiene
+   facturas de ese trimestre, si no histórico) que usan ambos cálculos. Se aprovechó para arreglar
+   también un bug latente en el propio histórico: si falta el acumulado del trimestre anterior
+   (necesario para aislar uno solo), ahora da `null` en vez de tratarlo como 0 (inflaba el valor).
+   Sin dato, ni la frase ni las `comparaciones` lo mencionan (nada de «un 0 % más»); el aviso de
+   «sin cliente X» tampoco se dispara sin datos reales por cliente del periodo anterior. Tests: 1T
+   de 2026 con el libro de 2025 vacío (sin mención) y con histórico con el 3T de 2025 también
+   (si aparece).
+4. **`crearVista` fallando en `resumen`.** Si `crearVista` lanza (p. ej. la base de datos falla),
+   ahora un try/catch con `console.error` deja que `resumen` conteste igual, solo sin el botón de
+   la vista. Probado por integración: nuevo fallo simulado `fallos.siguienteVista` en
+   `scripts/integracion/fakes.ts` (un 500 a la siguiente inserción en `vistas`), con una
+   conversación que comprueba que el texto sale igual, sin `reply_markup`, y sin fila a medias.
+5. Menores: (a) `notaCierre4T` usa el 303 previsto cuando hay previsión, no el calculado solo con
+   lo de hasta hoy (afectaba a `vistaTrimestre` y al bloque del 4T en `vistaPrevision`); (b) nuevo
+   texto de `/sin-acceso?caducado=1`; (c) `vistaObjetivo` ya no ofrece el escenario del «cliente
+   nuevo» si ya se llega al objetivo (salía un cliente nuevo de 0 €).
+
+(b) es un cambio de texto literal en una página sin lógica que probar, y el proyecto no tiene
+pruebas de componentes de página (ni vitest configurado para JSX en `tests/`): se dejó sin test
+dedicado, verificado a mano y con `npm run build`.
+
+Validado: `npm test` (262/262, con los 5 tests nuevos de este punto; el del punto 4 se probó por
+integración), `npx tsc --noEmit`, `npm run build`, `npm run humo` (22/22 rutas) y las 73
+conversaciones de `scripts/integracion/conversaciones.ts` (72 + 1 nueva), contra el Postgres +
+PostgREST de pruebas.

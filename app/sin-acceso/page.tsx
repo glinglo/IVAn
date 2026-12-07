@@ -8,8 +8,9 @@ export default async function SinAcceso({ searchParams }: { searchParams: Promis
       <p className="text-body mt-2">
         {caducado ? (
           <>
-            El enlace ha caducado. Pídele la vista otra vez a IVAn o escribe{" "}
-            <code className="bg-secondary rounded-control px-1.5 py-0.5">/panel</code>.
+            El enlace ha caducado. Escribe{" "}
+            <code className="bg-secondary rounded-control px-1.5 py-0.5">/panel</code> a IVAn (o vuelve a
+            preguntarle) para tener uno nuevo.
           </>
         ) : (
           <>

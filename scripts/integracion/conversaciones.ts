@@ -281,6 +281,23 @@ async function main() {
     assert.equal(p.messages[0].role, "user");
   });
 
+  await caso("Si crearVista falla, «resumen» contesta igual, sin el botón de la vista", async () => {
+    const { count: antes } = await db().from("vistas").select("id", { count: "exact", head: true });
+    F.fallos.siguienteVista = true;
+    let r: any;
+    F.guionClaude.push(agente(usar("resumen", { anio: 2026, trimestre: 3, pregunta: "¿cómo va el tercer trimestre?" })), (p) => {
+      r = JSON.parse(p.messages.at(-1).content[0].content);
+      return [texto(r.texto)];
+    });
+    await mensaje("¿cómo va el tercer trimestre?");
+    assert.equal(ultimoTexto(), r.texto);
+    assert.equal(F.fallos.siguienteVista, false, "la ruta simulada ha debido consumir el fallo");
+    const m = enviados().at(-1)!;
+    assert.ok(!m.params.reply_markup, "sin fallar la vista no hay botón que ofrecer");
+    const { count: despues } = await db().from("vistas").select("id", { count: "exact", head: true });
+    assert.equal(despues, antes, "no ha quedado ninguna fila a medias");
+  });
+
   // ===== Factura =====
 
   const peticionNoviembre = {

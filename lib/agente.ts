@@ -262,10 +262,15 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones, ctxEj: C
       const rentaTexto: DatosTextoTrimestreRenta = { anio: renta.anio, resultado: renta.resultado, apartar: renta.apartar };
 
       // Crea la vista del trimestre (vive detrás del botón del bot; se recalcula al abrirla). No
-      // se mete el enlace en lo que ve Claude: solo se deja preparado para `responder()`.
+      // se mete el enlace en lo que ve Claude: solo se deja preparado para `responder()`. Si falla
+      // (p. ej. la base de datos), la respuesta de `resumen` sale igual: solo se queda sin botón.
       const pregunta = typeof e.pregunta === "string" ? e.pregunta : null;
-      const vistaId = await crearVista({ tipo: "trimestre", anio, trimestre: t, pregunta });
-      ctxEj.ultimaVista = { id: vistaId, titulo: tituloTrimestre(anio, t) };
+      try {
+        const vistaId = await crearVista({ tipo: "trimestre", anio, trimestre: t, pregunta });
+        ctxEj.ultimaVista = { id: vistaId, titulo: tituloTrimestre(anio, t) };
+      } catch (err) {
+        console.error("crearVista", err);
+      }
 
       return {
         anio,

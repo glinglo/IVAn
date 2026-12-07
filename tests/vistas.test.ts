@@ -217,6 +217,48 @@ describe("vistaTrimestre", () => {
     const vista = vistaTrimestre(ctxDe(libro2026()), 2026, 3);
     expect(JSON.parse(JSON.stringify(vista))).toEqual(vista);
   });
+
+  it("el 1T de 2026 con el libro de 2025 vacío: sin dato del trimestre anterior, ni la frase ni las comparaciones lo mencionan", () => {
+    // ctxDe() por defecto ya pone libroAnterior: libro2025Vacio() y un histórico con solo el 4T de
+    // 2025: falta el 3T para aislar el 4T, y falta el 1T para el "mismo trimestre año anterior".
+    const libro = libro2026();
+    const vista = vistaTrimestre(ctxDe(libro), 2026, 1);
+
+    expect(vista.frase).toBe(`Facturaste ${euros(9060)}.`);
+    expect(vista.datos.pct_trimestre_anterior).toBeNull();
+    expect(vista.datos.pct_mismo_trimestre_anio_anterior).toBeNull();
+
+    const cifra = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo === "Facturado");
+    expect(cifra).toMatchObject({ tipo: "cifra", comparaciones: [] });
+  });
+
+  it("el 1T de 2026 sí tiene dato del trimestre anterior cuando el histórico trae también el 3T de 2025", () => {
+    const libro = libro2026();
+    const ctx = ctxDe(libro, {
+      historico: [
+        { anio: 2025, trimestre: 3, ingresos_acumulados: 30000 },
+        { anio: 2025, trimestre: 4, ingresos_acumulados: 46263.55 },
+      ],
+    });
+    const vista = vistaTrimestre(ctx, 2026, 1);
+
+    // 4T de 2025 aislado: 46.263,55 − 30.000 = 16.263,55 €.
+    expect(vista.datos.pct_trimestre_anterior).not.toBeNull();
+    expect(vista.frase).toContain("4T 2025");
+  });
+
+  it("el 4T de 2026, cerrado y sin presentar (hoy 2027-01-10): el plazo real, no «previsto»", () => {
+    const libro = libro2026();
+    const ctx: CtxVista = { ...ctxDe(libro), anio: 2026, hoy: "2027-01-10" };
+    const vista = vistaTrimestre(ctx, 2026, 4);
+
+    const impuestos = vista.bloques.find((b) => b.tipo === "impuestos");
+    expect(impuestos?.tipo).toBe("impuestos");
+    if (impuestos?.tipo === "impuestos") {
+      expect(impuestos.plazo).not.toContain("previsto");
+      expect(impuestos.plazo).toMatch(/Quedan \d+ días\.|Se presenta del/);
+    }
+  });
 });
 
 describe("vistaPrevision", () => {
@@ -243,6 +285,20 @@ describe("vistaPrevision", () => {
     const renta = rentaDelAnio(libro, HOY);
     const cifraRenta = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo.startsWith("Renta"));
     expect(cifraRenta).toMatchObject({ valor: renta.resultado });
+  });
+
+  it("la barra de diciembre lleva la factura prevista de Zapflow, marcada como estimada (hoy 2026-12-04)", () => {
+    const libro = libro2026();
+    const ctx = ctxDe(libro);
+    const vista = vistaPrevision(ctx, 2026);
+
+    const barras = vista.bloques.find((b) => b.tipo === "barrasMes");
+    expect(barras?.tipo).toBe("barrasMes");
+    if (barras?.tipo === "barrasMes") {
+      const diciembre = barras.meses.find((m) => m.mes === "2026-12")!;
+      expect(diciembre.estimado).toBe(true);
+      expect(diciembre.porCliente).toEqual([{ cliente: "Zapflow Oy", base: 3060 }]);
+    }
   });
 
   it("para un año cerrado no añade meses estimados ni supuestos", () => {
@@ -296,8 +352,8 @@ describe("vistaObjetivo", () => {
     expect((vista.bloques[0] as { texto: string }).texto).toContain("/ajustes objetivo");
   });
 
-  it("el escenario del cliente nuevo siempre da llega: true (con cualquier objetivo)", () => {
-    for (const objetivo of [10, 3000, 50000]) {
+  it("el escenario del cliente nuevo siempre da llega: true (cuando hace falta)", () => {
+    for (const objetivo of [3000, 50000]) {
       const libro = libroDe(2026, FACTURAS_2026, [], { ajustes: ajustes({ objetivo_neto_mensual: objetivo }) });
       const vista = vistaObjetivo(ctxDe(libro), 2026);
       const escenarios = vista.bloques.find((b) => b.tipo === "escenarios");
@@ -306,6 +362,18 @@ describe("vistaObjetivo", () => {
         const destacado = escenarios.filas.find((f) => f.destacado);
         expect(destacado?.llega).toBe(true);
       }
+    }
+  });
+
+  it("si ya se llega al objetivo, sin el escenario del cliente nuevo", () => {
+    const libro = libroDe(2026, FACTURAS_2026, [], { ajustes: ajustes({ objetivo_neto_mensual: 10 }) });
+    const vista = vistaObjetivo(ctxDe(libro), 2026);
+    expect(vista.frase).toBe("Ya llegas a tu objetivo.");
+    const escenarios = vista.bloques.find((b) => b.tipo === "escenarios");
+    expect(escenarios?.tipo).toBe("escenarios");
+    if (escenarios?.tipo === "escenarios") {
+      expect(escenarios.filas.some((f) => f.texto.includes("cliente nuevo"))).toBe(false);
+      expect(escenarios.filas.find((f) => f.destacado)).toBeUndefined();
     }
   });
 

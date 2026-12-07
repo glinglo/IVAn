@@ -152,6 +152,16 @@ function linea390(m: DatosTextoTrimestre390): string {
 }
 
 /** «Renta {año} (estimada): te devuelven ≈ X €» o «… ≈ X € a pagar en junio → aparta ≈ X €». */
+/** «Quedan N días.» si el plazo ya está abierto hoy, o «Se presenta del X al Y.» si no, con la
+ * domiciliación si queda algo por presentar que se vaya a pagar. El mismo texto para el bot
+ * (`textoTrimestre`) y para la vista del trimestre (lib/vistas.ts), para que no se contradigan. */
+export function frasePlazo(hoy: string, plazo: DatosTextoTrimestrePlazo, algoAPagar: boolean): string {
+  const abierto = hoy >= plazo.apertura && hoy <= plazo.fin;
+  let linea = abierto ? `Quedan ${diasEntre(hoy, plazo.fin)} días.` : `Se presenta del ${fechaLarga(plazo.apertura)} al ${fechaLarga(plazo.fin)}.`;
+  if (algoAPagar) linea += ` Domiciliación hasta el ${fechaCorta(plazo.finDomiciliacion)}.`;
+  return linea;
+}
+
 export function lineaRenta(r: DatosTextoTrimestreRenta): string {
   if (r.resultado <= 0) return `Renta ${r.anio} (estimada): te devuelven ≈ ${euros(-r.resultado)}`;
   return `Renta ${r.anio} (estimada): ≈ ${euros(r.resultado)} a pagar en junio → aparta ≈ ${euros(r.apartar)}`;
@@ -176,14 +186,9 @@ export function textoTrimestre(r: DatosTextoTrimestre): string {
     (!r.m390 || !!r.m390.presentado);
 
   if (!todoPresentado) {
-    const abierto = r.hoy >= r.plazo.apertura && r.hoy <= r.plazo.fin;
     const algoAPagar =
       (!r.m303.presentado && r.m303.c71 > 0) || (!r.m130.presentado && resultado130Mostrado(r.m130.c07).aIngresar > 0);
-    let linea = abierto
-      ? `Quedan ${diasEntre(r.hoy, r.plazo.fin)} días.`
-      : `Se presenta del ${fechaLarga(r.plazo.apertura)} al ${fechaLarga(r.plazo.fin)}.`;
-    if (algoAPagar) linea += ` Domiciliación hasta el ${fechaCorta(r.plazo.finDomiciliacion)}.`;
-    lineas.push(linea);
+    lineas.push(frasePlazo(r.hoy, r.plazo, algoAPagar));
   }
 
   lineas.push("¿Quieres el detalle con las casillas?");

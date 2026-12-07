@@ -6,12 +6,12 @@
 
 import { db } from "./db";
 import { meses } from "./calculo";
-import { euros, nombreMes, pct, rangoTrimestre, round2, trimestreDe } from "./fiscal";
+import { euros, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
 import { resultado130Mostrado } from "./impuestos";
 import { bolsillo, bolsilloMes, escenarioObjetivo, facturacionParaObjetivo, mesesCerrados } from "./negocio";
 import { prevision, type Prevision } from "./prevision";
 import { rentaDelAnio } from "./renta";
-import { fraseResultado130, fraseResultado303, lineaRenta } from "./textoBot";
+import { frasePlazo, fraseResultado130, fraseResultado303, lineaRenta } from "./textoBot";
 import { trimestreCompleto } from "./trimestre";
 import { nombreCorto } from "./texto";
 import { cargarHistoricoIngresos, cargarLibro, dependencia, ivaSaldoRecuperadoDe, type HistoricoIngreso, type Libro } from "./libro";
@@ -162,6 +162,25 @@ function facturadoTrimestre(libro: Libro, t: number): number {
   return round2(libro.facturas.filter((f) => trimestreDe(f.fecha).t === t).reduce((s, f) => s + f.base, 0));
 }
 
+/** El [19] del 130 del trimestre `t` de `anio`, acumulado hasta ese trimestre, a partir del
+ * histórico (`cargarHistoricoIngresos`): el del propio trimestre menos el del anterior. `null` si
+ * falta el dato de `t` o, cuando `t > 1`, el del trimestre anterior (sin él no se puede aislar el
+ * trimestre: tratarlo como 0 inflaría el valor). */
+function valorTrimestreHistorico(historico: HistoricoIngreso[], anio: number, t: number): number | null {
+  const hAct = historico.find((h) => h.anio === anio && h.trimestre === t);
+  if (!hAct) return null;
+  if (t === 1) return hAct.ingresos_acumulados;
+  const hAnt = historico.find((h) => h.anio === anio && h.trimestre === t - 1);
+  return hAnt ? round2(hAct.ingresos_acumulados - hAnt.ingresos_acumulados) : null;
+}
+
+/** Facturado de un trimestre de `anio`: del `libro` si tiene facturas de ese año y trimestre, o si
+ * no del histórico. `null` si no hay ningún dato (ni facturas ni histórico que lo permita aislar). */
+function valorTrimestreDeAnio(libro: Libro | null, historico: HistoricoIngreso[], anio: number, t: number): number | null {
+  if (libro && libro.anio === anio && libro.facturas.some((f) => trimestreDe(f.fecha).t === t)) return facturadoTrimestre(libro, t);
+  return valorTrimestreHistorico(historico, anio, t);
+}
+
 /** El [71]/[19] de 303 y 130 de un `TrimestreCompleto` en forma de `FilaImpuesto`, con la misma
  * frase («pagas», «te devuelven», «a compensar») que usa `resumen` (lib/textoBot.ts). */
 function filasImpuestosTrimestre(libro: Libro, tc: ReturnType<typeof trimestreCompleto>): FilaImpuesto[] {
@@ -223,31 +242,29 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
 
   const valorActual = facturadoTrimestre(libro, t);
 
-  // Trimestre anterior: el 4T del año anterior si es el 1T, si no el trimestre anterior del
-  // mismo año (ya cerrado).
-  const anterior = t === 1 ? { libro: ctx.libroAnterior, anio: anio - 1, t: 4 } : { libro, anio, t: t - 1 };
-  const valorAnterior = anterior.libro ? facturadoTrimestre(anterior.libro, anterior.t) : 0;
-  const pctAnterior = pctVariacion(valorActual, valorAnterior);
+  // Trimestre anterior: el 4T del año anterior si es el 1T (del libro de ese año si tiene
+  // facturas, si no del histórico, igual que el mismo trimestre del año anterior más abajo), si
+  // no el trimestre anterior del mismo año (el libro del año en curso siempre está completo, así
+  // que ahí un 0 € es un dato real, nunca "falta el dato").
+  const tieneAnteriorReal =
+    t === 1 ? !!ctx.libroAnterior && ctx.libroAnterior.anio === anio - 1 && ctx.libroAnterior.facturas.some((f) => trimestreDe(f.fecha).t === 4) : true;
+  const valorAnterior = t === 1 ? valorTrimestreDeAnio(ctx.libroAnterior, ctx.historico, anio - 1, 4) : facturadoTrimestre(libro, t - 1);
+  const pctAnterior = valorAnterior !== null ? pctVariacion(valorActual, valorAnterior) : null;
   const nombreAnterior = t === 1 ? `4T ${anio - 1}` : `${t - 1}T`;
 
   // Mismo trimestre del año anterior: del libro de ese año si tiene facturas, si no del histórico
-  // (acumulado del 130 del tT menos el del (t-1)T).
-  let valorMismoTrimestreAnioAnterior: number | null = null;
-  if (ctx.libroAnterior && ctx.libroAnterior.facturas.some((f) => trimestreDe(f.fecha).t === t)) {
-    valorMismoTrimestreAnioAnterior = facturadoTrimestre(ctx.libroAnterior, t);
-  } else {
-    const hAct = ctx.historico.find((h) => h.anio === anio - 1 && h.trimestre === t);
-    if (hAct) {
-      const hAnt = t > 1 ? ctx.historico.find((h) => h.anio === anio - 1 && h.trimestre === t - 1) : null;
-      valorMismoTrimestreAnioAnterior = round2(hAct.ingresos_acumulados - (hAnt?.ingresos_acumulados ?? 0));
-    }
-  }
+  // (acumulado del 130 del tT menos el del (t-1)T; sin ese dato no se puede aislar el trimestre).
+  const valorMismoTrimestreAnioAnterior = valorTrimestreDeAnio(ctx.libroAnterior, ctx.historico, anio - 1, t);
   const pctAnioAnterior = valorMismoTrimestreAnioAnterior !== null ? pctVariacion(valorActual, valorMismoTrimestreAnioAnterior) : null;
 
-  let frase = `Facturaste ${euros(valorActual)}, ${fraseVariacion(pctAnterior ?? 0)} que en el ${nombreAnterior}`;
-  frase += pctAnioAnterior !== null ? ` y ${fraseVariacion(pctAnioAnterior)} que en el ${t}T de ${anio - 1}.` : ".";
+  // Sin dato de un periodo, ni la frase ni las comparaciones lo mencionan (nada de "un 0 % más").
+  const partesFrase: string[] = [];
+  if (pctAnterior !== null) partesFrase.push(`${fraseVariacion(pctAnterior)} que en el ${nombreAnterior}`);
+  if (pctAnioAnterior !== null) partesFrase.push(`${fraseVariacion(pctAnioAnterior)} que en el ${t}T de ${anio - 1}`);
+  const frase = `Facturaste ${euros(valorActual)}${partesFrase.length ? `, ${partesFrase.join(" y ")}` : ""}.`;
 
-  const comparaciones: { texto: string; pct: number | null }[] = [{ texto: `vs. ${nombreAnterior}`, pct: pctAnterior }];
+  const comparaciones: { texto: string; pct: number | null }[] = [];
+  if (pctAnterior !== null) comparaciones.push({ texto: `vs. ${nombreAnterior}`, pct: pctAnterior });
   if (pctAnioAnterior !== null) comparaciones.push({ texto: `vs. ${t}T ${anio - 1}`, pct: pctAnioAnterior });
 
   // Barras por mes, apiladas por cliente.
@@ -287,8 +304,16 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
     }
   }
   const clientesTrimestre = new Set(libro.facturas.filter((f) => f.fecha >= desde && f.fecha <= hasta).map((f) => f.cliente));
-  const clientesAnterior = new Set(anterior.libro?.facturas.filter((f) => trimestreDe(f.fecha).t === anterior.t).map((f) => f.cliente) ?? []);
-  if (valorAnterior > 0) {
+  // Solo con datos reales del periodo anterior (no un agregado del histórico, que no dice nada por
+  // cliente): si no los hay, no se puede saber si un cliente es nuevo este trimestre.
+  const clientesAnterior = new Set(
+    tieneAnteriorReal
+      ? (t === 1 ? ctx.libroAnterior!.facturas.filter((f) => trimestreDe(f.fecha).t === 4) : libro.facturas.filter((f) => trimestreDe(f.fecha).t === t - 1)).map(
+          (f) => f.cliente,
+        )
+      : [],
+  );
+  if (tieneAnteriorReal && valorAnterior !== null && valorAnterior > 0) {
     for (const cliente of clientesTrimestre) {
       if (clientesAnterior.has(cliente)) continue;
       const sinCliente = round2(valorActual - facturadoClienteTrimestre(libro, cliente, t));
@@ -329,8 +354,19 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
   };
 
   const filasImpuestos = filasImpuestosTrimestre(libro, tc);
-  const nota = notaCierre4T(libro, anio, t, tc.m303.c71, tc.presentado("303"));
-  const plazo = tc.enCurso || !tc.presentado("303") ? "Hasta fin de trimestre, previsto; el plazo abre al cerrarlo." : undefined;
+  // Si hay previsión a fin de trimestre, la nota del 303 (p. ej. "a devolver") habla de ese mismo
+  // importe previsto, el de la fila que se ve: no del calculado solo con lo que hay hasta hoy.
+  const m303ParaNota = tc.prevision ? tc.prevision.m303 : tc.m303.c71;
+  const nota = notaCierre4T(libro, anio, t, m303ParaNota, tc.presentado("303"));
+  // En curso: previsto a fin de trimestre, el plazo abre al cerrarlo. Ya cerrado y sin presentar:
+  // el plazo real (el mismo texto que usa el bot). Presentado: no hace falta decir nada del plazo.
+  const algoAPagarTrimestre =
+    (!tc.presentado("303") && tc.m303.c71 > 0) || (!tc.presentado("130") && resultado130Mostrado(tc.m130.c07).aIngresar > 0);
+  const plazo = tc.enCurso
+    ? "Hasta fin de trimestre, previsto; el plazo abre al cerrarlo."
+    : !tc.presentado("303")
+      ? frasePlazo(ctx.hoy, plazoTrimestral(anio, t), algoAPagarTrimestre)
+      : undefined;
   const impuestos: Bloque = { tipo: "impuestos", titulo: "Impuestos del trimestre", filas: filasImpuestos, ...(nota ? { nota } : {}), ...(plazo ? { plazo } : {}) };
 
   const renta = rentaDelAnio(libro, ctx.hoy);
@@ -407,13 +443,18 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
   const mesesAnio = meses(`${anio}-01`, `${anio}-12`);
   const mesHoy = hoy.slice(0, 7);
   const barrasMes: Extract<Bloque, { tipo: "barrasMes" }>["meses"] = mesesAnio.map((mes) => {
-    const esReal = mes <= mesHoy;
-    const facturasMes = (esReal ? libro.facturas : prev.datos.facturas).filter((f) => f.fecha.startsWith(mes));
+    // El mes en curso también lleva prev.datos.facturas: si algún cliente recurrente aún no ha
+    // facturado este mes, su factura prevista ya cuenta en el total (cifraTotal) y tiene que verse
+    // en la barra, no salir vacía. Solo se marca "estimado" si de verdad hay un supuesto ese mes
+    // (si el mes en curso ya tiene toda su factura real, no es una previsión).
+    const futuro = mes > mesHoy;
+    const facturasMes = (futuro || mes === mesHoy ? prev.datos.facturas : libro.facturas).filter((f) => f.fecha.startsWith(mes));
     const porCliente = new Map<string, number>();
     for (const f of facturasMes) porCliente.set(f.cliente ?? "?", round2((porCliente.get(f.cliente ?? "?") ?? 0) + f.base));
+    const tieneSupuestoEsteMes = prev.supuestos.some((s) => s.tipo === "factura" && s.mes === mes);
     return {
       mes,
-      estimado: !esReal ? true : undefined,
+      estimado: futuro ? true : mes === mesHoy && tieneSupuestoEsteMes ? true : undefined,
       abierto: !cerrado && mes === mesHoy ? true : undefined,
       porCliente: [...porCliente.entries()].map(([cliente, base]) => ({ cliente, base })),
     };
@@ -436,7 +477,8 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
 
   // Impuestos del 4T: previsto a fin de trimestre si está en curso, calculado si no.
   const tc4T = trimestreCompleto(libro, anio, 4, hoy);
-  const nota4T = notaCierre4T(libro, anio, 4, tc4T.m303.c71, tc4T.presentado("303"));
+  const m303ParaNota4T = tc4T.prevision ? tc4T.prevision.m303 : tc4T.m303.c71;
+  const nota4T = notaCierre4T(libro, anio, 4, m303ParaNota4T, tc4T.presentado("303"));
   const impuestos4T: Bloque = { tipo: "impuestos", titulo: "Impuestos del 4T", filas: filasImpuestosTrimestre(libro, tc4T), ...(nota4T ? { nota: nota4T } : {}) };
 
   const renta = rentaDelAnio(libro, hoy);
@@ -540,17 +582,20 @@ export function vistaObjetivo(ctx: CtxVista, anio: number): VistaCompuesta {
     });
   }
 
-  const faltaBruto = Math.max(0, (objetivo - b.alMes) / 0.8);
-  const deltaClienteNuevo = Math.ceil(faltaBruto / 50) * 50;
-  const teQuedaClienteNuevo = escenarioObjetivo(b, deltaClienteNuevo);
-  escenarios.push({
-    texto: `Un cliente nuevo de ${euros(deltaClienteNuevo)} al mes`,
-    teQuedaAlMes: teQuedaClienteNuevo,
-    pctObjetivo: pctObjetivoDe(teQuedaClienteNuevo),
-    dependenciaPct: dependenciaTrasDelta(false, deltaClienteNuevo),
-    llega: teQuedaClienteNuevo >= objetivo,
-    destacado: true,
-  });
+  // Si ya se llega al objetivo no hace falta ningún cliente nuevo: el cálculo saldría en 0 €.
+  if (!llegaYa) {
+    const faltaBruto = Math.max(0, (objetivo - b.alMes) / 0.8);
+    const deltaClienteNuevo = Math.ceil(faltaBruto / 50) * 50;
+    const teQuedaClienteNuevo = escenarioObjetivo(b, deltaClienteNuevo);
+    escenarios.push({
+      texto: `Un cliente nuevo de ${euros(deltaClienteNuevo)} al mes`,
+      teQuedaAlMes: teQuedaClienteNuevo,
+      pctObjetivo: pctObjetivoDe(teQuedaClienteNuevo),
+      dependenciaPct: dependenciaTrasDelta(false, deltaClienteNuevo),
+      llega: teQuedaClienteNuevo >= objetivo,
+      destacado: true,
+    });
+  }
 
   const mejor = escenarios.find((e) => e.destacado) ?? escenarios[0];
   const frase = llegaYa
