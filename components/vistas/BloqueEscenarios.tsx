@@ -14,8 +14,12 @@ function Fila({ e, clientePrincipal }: { e: Escenario; clientePrincipal?: string
       </div>
       <span className="text-caption text-tertiary">
         Te quedarían {eurosSinCentimos(e.teQuedaAlMes)} al mes ({e.pctObjetivo} % del objetivo)
-        {e.dependenciaPct !== null ? ` · ${pct(Math.round(e.dependenciaPct * 100))} de ${clientePrincipal ?? "un cliente"}` : ""}
       </span>
+      {e.dependenciaPct !== null && (
+        <span className="text-caption text-tertiary">
+          {clientePrincipal ?? "Tu cliente principal"} sería el {pct(Math.round(e.dependenciaPct * 100))} de lo que facturas.
+        </span>
+      )}
     </div>
   );
 }
