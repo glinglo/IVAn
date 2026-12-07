@@ -39,14 +39,14 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
       className="lg:hidden sticky top-0 z-30 -mx-4 -mt-4 mb-6 flex min-h-14 items-center justify-between border-b border-separator bg-white px-4"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
-      <span style={{ fontWeight: 600, fontSize: 18 }}>IVAn</span>
+      <span style={{ fontWeight: 500, fontSize: 18 }}>IVAn</span>
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <a
           href={BOT_URL}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Abrir el bot"
-          className="flex items-center justify-center rounded-lg bg-nav-active text-nav-item-active"
+          className="flex items-center justify-center rounded-control bg-nav-active text-nav-item-active"
           style={{ width: 44, height: 44 }}
         >
           <Send size={20} />
@@ -55,14 +55,14 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
           type="button"
           aria-label={trimestreAviso ? "Abrir el menú (hay un aviso en Impuestos)" : "Abrir el menú"}
           onClick={() => setAbierto(true)}
-          className="relative flex items-center justify-center rounded-lg border-0 bg-transparent p-0 text-secondary"
+          className="relative flex items-center justify-center rounded-control border-0 bg-transparent p-0 text-secondary"
           style={{ width: 44, height: 44 }}
         >
           <MenuIcon size={22} />
           {trimestreAviso && (
             <span
               aria-hidden="true"
-              className="absolute top-[9px] right-[9px] h-2 w-2 rounded-full bg-yellow-500 ring-2 ring-white"
+              className="absolute top-[9px] right-[9px] h-1.5 w-1.5 rounded-full bg-accent"
             />
           )}
         </button>
@@ -80,7 +80,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
                 key={i.href}
                 href={i.href}
                 aria-current={i.activo ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 font-medium ${
+                className={`flex items-center gap-3 rounded-control px-3 font-medium ${
                   i.activo ? "bg-nav-active text-nav-item-active" : "text-secondary"
                 }`}
                 style={{ minHeight: 44 }}
@@ -94,7 +94,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
 
           <div className="h-px bg-separator" />
 
-          <a href={`/api/exportar?anio=${anio}`} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
+          <a href={`/api/exportar?anio=${anio}`} className="flex items-center gap-3 rounded-control px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
             <Download size={20} className="text-tertiary" />
             Excel {anio}
           </a>
@@ -102,7 +102,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
           <div className="mt-auto flex flex-col gap-0.5 border-t border-separator pt-3">
             {nombre && (
               <div className="flex items-center gap-3 px-3 py-2 pb-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-nav-active text-sm font-semibold text-nav-item-active">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-nav-active text-sm font-medium text-nav-item-active">
                   {nombre.charAt(0).toUpperCase()}
                 </span>
                 <span style={{ fontWeight: 600 }}>{nombre}</span>
@@ -110,7 +110,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
             )}
             {menuCuenta.map((item) =>
               item.href ? (
-                <a key={item.label} href={item.href} className="flex items-center gap-3 rounded-lg px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
+                <a key={item.label} href={item.href} className="flex items-center gap-3 rounded-control px-3 font-medium text-secondary" style={{ minHeight: 44 }}>
                   {item.icon}
                   {item.label}
                 </a>
@@ -119,7 +119,7 @@ export function CabeceraMovil({ trimestreAviso, nombre }: { trimestreAviso?: str
                   key={item.label}
                   type="button"
                   onClick={item.onSelect}
-                  className={`flex items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-left font-medium ${
+                  className={`flex items-center gap-3 rounded-control border-0 bg-transparent px-3 text-left font-medium ${
                     item.variant === "danger" ? "text-error" : "text-secondary"
                   }`}
                   style={{ minHeight: 44 }}
@@ -154,8 +154,8 @@ export function NavEscritorio({
 
   return (
     <SidebarNav
-      logo={<span style={{ fontWeight: 600, fontSize: 18 }}>IVAn</span>}
-      logoCollapsed={<span style={{ fontWeight: 600, fontSize: 18 }}>I</span>}
+      logo={<span style={{ fontWeight: 500, fontSize: 18 }}>IVAn</span>}
+      logoCollapsed={<span style={{ fontWeight: 500, fontSize: 18 }}>I</span>}
       collapsible
       defaultCollapsed={barraContraida}
       onCollapsedChange={onCollapsedChange}

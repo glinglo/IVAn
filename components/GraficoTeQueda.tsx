@@ -41,7 +41,7 @@ export function GraficoTeQueda({
       />
       {alturaObjetivo !== null && (
         <span
-          className="pointer-events-none absolute left-0 bg-card px-1 text-caption font-semibold text-nav-item-active"
+          className="pointer-events-none absolute left-0 bg-card px-1 text-caption font-medium text-nav-item-active"
           style={{ bottom: RESERVA_ETIQUETAS + alturaObjetivo, transform: "translateY(-100%)" }}
         >
           Objetivo {eurosSinCentimos(objetivo!)}

@@ -5,7 +5,7 @@ export default async function SinAcceso({ searchParams }: { searchParams: Promis
       <h1 className="text-title">{salida ? "Has cerrado sesión" : "IVAn"}</h1>
       <p className="text-body mt-2">
         Para entrar, escribe{" "}
-        <code className="bg-gray-100 rounded-md px-1.5 py-0.5">/panel</code> a IVAn en Telegram y abre el enlace
+        <code className="bg-secondary rounded-control px-1.5 py-0.5">/panel</code> a IVAn en Telegram y abre el enlace
         que te mande.
       </p>
     </main>

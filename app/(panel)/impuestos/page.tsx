@@ -131,7 +131,7 @@ export default async function Impuestos({
     <tr key={`${f.modelo}-${f.anio}-${f.periodo}`} className="border-t border-separator">
       <td className="py-2">
         <a href={f.href} className="block">
-          <span className="font-semibold">{f.modelo}</span>
+          <span className="font-medium">{f.modelo}</span>
           <span className="block text-caption text-tertiary">{NOMBRE_MODELO[f.modelo]}</span>
         </a>
       </td>
@@ -155,7 +155,7 @@ export default async function Impuestos({
         <a href={f.href} className="block">
           <Badge type={BADGE_ESTADO[f.estado].type}>{BADGE_ESTADO[f.estado].label}</Badge>
           {f.nota && (
-            <span className="mt-1 flex items-center gap-1 text-caption text-badge-onhold-fg">
+            <span className="mt-1 flex items-center gap-1 text-caption text-warning">
               <AlertTriangle size={12} />
               {f.nota}
             </span>
@@ -175,7 +175,7 @@ export default async function Impuestos({
     (saldoAplicado ? (
       <Card className={clase}>
         <h3 className="text-eyebrow text-tertiary">IVA a tu favor</h3>
-        <div className="text-body font-semibold">{euros(saldoAplicado)} se aplican en el 303 del 4T</div>
+        <div className="text-body font-medium">{euros(saldoAplicado)} se aplican en el 303 del 4T</div>
         <p className="text-body">
           No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}; se compensan en el 4T (acordado con la gestoría).
         </p>
@@ -184,9 +184,9 @@ export default async function Impuestos({
         </a>
       </Card>
     ) : (
-      <Card className={`${clase} bg-badge-onhold`}>
+      <Card className={`${clase} border-l-2 border-l-warning`}>
         <h3 className="text-eyebrow text-tertiary">A revisar en el cierre</h3>
-        <div className="text-body font-semibold">{euros(saldo.falta)} de IVA a tu favor</div>
+        <div className="text-body font-medium">{euros(saldo.falta)} de IVA a tu favor</div>
         <p className="text-body">
           No se arrastraron en el 303 del {ETIQUETAS_T[saldo.trimestre - 1]} de {saldo.anio}.{" "}
           <a href={`/impuestos/${saldo.anio}/${saldo.trimestre}`} className="text-link-secondary">
@@ -286,7 +286,7 @@ export default async function Impuestos({
                     const [primero] = grupo;
                     return (
                       <Card key={`${primero.anio}-${primero.periodo}`} className="gap-1 p-3">
-                        <h4 className="text-body font-semibold">{etiquetaPeriodo(primero.anio, primero.periodo)}</h4>
+                        <h4 className="text-body font-medium">{etiquetaPeriodo(primero.anio, primero.periodo)}</h4>
                         <p className="text-caption text-tertiary">
                           {primero.fecha ? `Presentado el ${fechaES(grupo.find((f) => f.fecha)?.fecha ?? primero.fecha)}` : "Pendiente"}
                         </p>
@@ -322,7 +322,7 @@ export default async function Impuestos({
           {proximo && (
             <Card className="gap-3 bg-nav-active">
               <h3 className="text-eyebrow text-tertiary">Próximo</h3>
-              <h4 className="text-body font-semibold">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</h4>
+              <h4 className="text-body font-medium">{ETIQUETAS_T[proximo.t - 1]} de {proximo.anio}</h4>
               <p className="text-caption text-tertiary">
                 {proximo.abierto ? (proximo.dias <= 1 ? "Último día" : `Quedan ${proximo.dias} días`) : `Abre en ${proximo.dias} días`} · hasta el{" "}
                 {fechaLarga(plazoTrimestral(proximo.anio, proximo.t).fin, true)}
@@ -345,10 +345,10 @@ export default async function Impuestos({
 
           <Card className="gap-2">
             <h3 className="text-eyebrow text-tertiary">Renta {anioActual} estimada</h3>
-            <div className="text-body font-semibold">
+            <div className="text-body font-medium">
               {renta.resultado <= 0 ? `Te devuelven ${euros(-renta.resultado)}` : `${euros(renta.resultado)} a pagar en junio`}
             </div>
-            {renta.apartar > 0 && <p className="text-caption text-badge-onhold-fg">Aparta ≈ {euros(renta.apartar)} para junio</p>}
+            {renta.apartar > 0 && <p className="text-caption text-warning">Aparta ≈ {euros(renta.apartar)} para junio</p>}
             <p className="text-caption text-tertiary">
               Tipo efectivo {pct(renta.tipoEfectivo, 2)}
               {renta.baseAhorro > 0 && <> · incluye {euros(renta.baseAhorro)} de ahorro</>}
@@ -373,9 +373,9 @@ export default async function Impuestos({
                       </span>
                       <span>{eurosSinCentimos(x.total)}</span>
                     </div>
-                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="h-2 bg-chart-track overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${x.anio === anioActual ? "bg-nav-active" : "bg-gray-300"}`}
+                        className={`h-full ${x.anio === anioActual ? "bg-chart-primary" : "bg-chart-muted"}`}
                         style={{ width: `${Math.round((x.total / maxPagado) * 100)}%` }}
                       />
                     </div>
@@ -401,9 +401,9 @@ export default async function Impuestos({
                       </span>
                       <span>{eurosSinCentimos(x.total)}</span>
                     </div>
-                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className="h-2 bg-chart-track overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${x.anio === anioActual ? "bg-nav-active" : "bg-gray-300"}`}
+                        className={`h-full ${x.anio === anioActual ? "bg-chart-primary" : "bg-chart-muted"}`}
                         style={{ width: `${Math.round((x.total / maxPagado) * 100)}%` }}
                       />
                     </div>

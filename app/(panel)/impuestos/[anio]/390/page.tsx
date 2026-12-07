@@ -44,7 +44,7 @@ export default async function Anual({
     return (
       <>
         <PageHeader title={`390 · ${anio}`} back={{ label: "4T", href: `/impuestos/${anio}/4` }} />
-        <Alert variant="warning">{e instanceof Error ? e.message : String(e)}</Alert>
+        <Alert variant="danger">{e instanceof Error ? e.message : String(e)}</Alert>
       </>
     );
   }
@@ -74,7 +74,7 @@ export default async function Anual({
       </p>
 
       {!m.cuadra && (
-        <Alert variant="warning">
+        <Alert variant="danger">
           El resultado anual ({euros(m.c86)}) no coincide con lo que dicen los 303 ({euros(m.c95 - m.c97 - m.c98 - m.c662)}). Revisa
           los trimestres antes de presentarlo.
         </Alert>
