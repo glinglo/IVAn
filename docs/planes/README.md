@@ -50,4 +50,4 @@ Fecha · Autor del plan
 ## Riesgos y dudas
 ## Notas de ejecución (las rellena Claude Code)
 ```
-| [IVAn con Vela 1.0.0-beta.2](2026-12-07-vela-1-0-beta.md) | En revisión | 2 (prueba antes de la 1.0.0) |
+| [IVAn con Vela 1.0.0-beta.2](2026-12-07-vela-1-0-beta.md) | Hecho | 2 (prueba antes de la 1.0.0) |
