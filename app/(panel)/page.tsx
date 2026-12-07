@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Badge, Card, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
+import { Badge, Card, Grid, GridCell, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { Landmark, Receipt, Target, TrendingDown, Users } from "lucide-react";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, contextoPasos, dependencia, siguientesPasos } from "@/lib/libro";
 import { bolsillo, bolsilloMes, mesesCerrados, reparto100, saludNegocio, type IndicadorNegocio } from "@/lib/negocio";
@@ -110,9 +110,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             <AvisosInicio destacado={destacado} resto={resto} ocultoHoy={ocultoHoy} hoy={hoy} />
           </div>
 
-          <Card className="p-4 lg:p-6 gap-5">
-            <div className="flex flex-col lg:flex-row gap-5">
-              <div className="flex flex-col gap-2 lg:basis-1/2">
+          <Grid columns={3}>
+              <GridCell className="lg:p-6">
                 <div className="flex items-center gap-2">
                   <h3 className="text-eyebrow text-tertiary">Te queda limpio</h3>
                   <Tooltip content="Lo que entra menos lo que sale de tu cuenta: gastos, cuota de autónomo e IRPF (el 20 % de tu beneficio, lo que va al 130). Sin el ajuste de la Renta.">
@@ -149,31 +148,22 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                     Ponte un objetivo ›
                   </a>
                 )}
-              </div>
-
-              <div className="hidden lg:block w-px bg-separator" />
-              <div className="lg:hidden h-px bg-separator" />
-
-              <div className="flex gap-4 lg:basis-1/2">
-                <div className="flex flex-col gap-1 flex-1">
+              </GridCell>
+                <GridCell className="lg:p-6">
                   <h3 className="text-eyebrow text-tertiary">Facturado</h3>
                   <span className="text-title">{eurosSinCentimos(b.facturado)}</span>
                   <span className="text-caption text-tertiary">
                     ≈ {eurosSinCentimos(round2(b.facturado / Math.max(1, periodoMeses.length)))} al mes · sin IVA
                   </span>
-                </div>
-                <div className="flex flex-col gap-1 flex-1">
+                </GridCell>
+                <GridCell className="lg:p-6">
                   <h3 className="text-eyebrow text-tertiary">Gastado</h3>
                   <span className="text-title">{eurosSinCentimos(round2(b.gastos + b.cuota))}</span>
                   <span className="text-caption text-tertiary">
                     Gastos {eurosSinCentimos(b.gastos)} + autónomo {eurosSinCentimos(b.cuota)}
                   </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="h-px bg-separator" />
-
+                </GridCell>
+            <GridCell span="full" className="gap-3 lg:p-6">
             <div className="flex flex-col gap-3">
               <h3 className="text-eyebrow text-tertiary">De cada 100 € que facturas</h3>
               <RepartoCien
@@ -194,7 +184,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                 Cómo se calcula ›
               </a>
             </p>
-          </Card>
+            </GridCell>
+          </Grid>
 
           <Card className="p-4 lg:p-6 gap-3">
             <div className="flex items-center justify-between">
