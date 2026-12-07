@@ -6,6 +6,7 @@ import { meses, pyg } from "./calculo";
 import { diaFin } from "./inicio";
 import { eurosSinCentimos, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, sumarDias } from "./fiscal";
 import { nombreCorto } from "./texto";
+import type { Prevision } from "./prevision";
 
 export interface MesPeriodo {
   mes: string;
@@ -33,25 +34,29 @@ export interface BolsilloMes {
 }
 
 /** Dinero real de un mes: lo que entra menos lo que sale de la cuenta (gastos, cuota e IRPF a
- * cuenta del 20 % del beneficio del mes). Puede salir negativo. */
-export function bolsilloMes(libro: Libro, mes: string): BolsilloMes {
-  const facturado = round2(libro.facturas.filter((f) => f.fecha.startsWith(mes)).reduce((s, f) => s + f.base, 0));
+ * cuenta del 20 % del beneficio del mes). Puede salir negativo. Con `prev` (lib/prevision.ts), un
+ * mes sin facturas o gastos reales usa sus supuestos (una factura o un gasto previstos: el mismo
+ * ajuste de vivienda que con datos reales) y el IRPF se calcula con `prev.datos`. Sin `prev`,
+ * exactamente igual que antes. */
+export function bolsilloMes(libro: Libro, mes: string, prev?: Prevision): BolsilloMes {
+  const datos = prev ? prev.datos : libro.datos;
+  const facturado = round2(datos.facturas.filter((f) => f.fecha.startsWith(mes)).reduce((s, f) => s + f.base, 0));
 
-  const afectacion = libro.datos.afectacionVivienda / 100;
+  const afectacion = datos.afectacionVivienda / 100;
   const gastos = round2(
-    libro.gastos
+    datos.gastos
       .filter((g) => g.fecha.startsWith(mes))
       .reduce((s, g) => s + (g.uso === "vivienda" ? round2(g.base * afectacion) : g.base), 0),
   );
 
-  const cuota = libro.datos.cuotaMes(mes);
+  const cuota = datos.cuotaMes(mes);
 
   const finMes = diaFin(mes);
-  const actual = pyg(libro.datos, finMes);
+  const actual = pyg(datos, finMes);
   // pyg es anual: en enero no hay nada que restar (el acumulado anterior es 0), igual que hacía
   // seriesMensuales. Pedirle a pyg el 31/12 del año anterior daría el rendimiento de OTRO año (con
   // la cuota y la amortización de este, pero sin sus facturas), no un "mes cero".
-  const rendimientoAnterior = mes.endsWith("-01") ? 0 : pyg(libro.datos, sumarDias(`${mes}-01`, -1)).rendimientoNeto;
+  const rendimientoAnterior = mes.endsWith("-01") ? 0 : pyg(datos, sumarDias(`${mes}-01`, -1)).rendimientoNeto;
   const irpf = round2(Math.max(0, 0.2 * round2(actual.rendimientoNeto - rendimientoAnterior)));
 
   return { mes, facturado, gastos, cuota, irpf, teQueda: round2(facturado - gastos - cuota - irpf) };
@@ -117,6 +122,13 @@ export function facturacionParaObjetivo(b: Bolsillo, objetivo: number): number {
   const n = Math.max(1, b.meses.length);
   const bruto = objetivo / 0.8 + (b.gastos + b.cuota) / n;
   return Math.round(bruto / 10) * 10;
+}
+
+/** «Te queda» al mes si facturas `deltaFacturacionMensual` € más al mes, con la misma
+ * aproximación que `facturacionParaObjetivo` (IRPF al 20 % del beneficio, gastos y cuota
+ * iguales): el 80 % del delta queda libre (lo demás es el 20 % de IRPF a cuenta). */
+export function escenarioObjetivo(b: Bolsillo, deltaFacturacionMensual: number): number {
+  return round2(b.alMes + 0.8 * deltaFacturacionMensual);
 }
 
 export interface IndicadorNegocio {

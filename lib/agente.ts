@@ -6,15 +6,17 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { ai } from "./claude";
 import { db } from "./db";
 import { env } from "./env";
-import { euros, hoyMadrid, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
-import { adelantadoAnteriores, cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, resumenTrimestre, siguientesPasos, type Libro } from "./libro";
-import { modelo130, modelo303, modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
+import { euros, hoyMadrid, plazoTrimestral, round2, trimestreDe } from "./fiscal";
+import { adelantadoAnteriores, cargarLibro, contextoPasos, ivaSaldoRecuperadoDe, pygHasta, siguientesPasos, type Libro } from "./libro";
+import { modelo390, type Linea349, type Modelo130, type Modelo303 } from "./calculo";
 import { resultado130Mostrado } from "./impuestos";
-import { prevision, resumenSupuestos, type Supuesto } from "./prevision";
+import { resumenSupuestos, type Supuesto } from "./prevision";
 import { rentaDelAnio } from "./renta";
 import { lineaRenta, textoTrimestre, type DatosTextoTrimestrePrevision, type DatosTextoTrimestreRenta } from "./textoBot";
+import { trimestreCompleto } from "./trimestre";
 import { prepararBorrador } from "./facturacion";
 import { enlacePanel } from "./sesion";
+import { cargarCtxVista, crearVista, tituloTrimestre, vistaObjetivo, vistaPrevision, vistaTrimestre, type TipoVista } from "./vistas";
 import type { Cliente, Factura } from "./db";
 
 export interface Acciones {
@@ -38,6 +40,7 @@ Reglas:
 - Cuando Jose pregunte cómo va o cómo queda un trimestre, o cuánto paga, contesta con el campo \`texto\` de \`resumen\` tal cual. Solo añade una frase si preguntó algo concreto. Las casillas, el devengado, el deducible y las notas \`nota_saldo_iva\`/\`nota_devolucion\` del m303 (ya van en \`texto\`), solo si pide el detalle.
 - Un ingreso fuera de la actividad (dividendos, venta de acciones, de participaciones o de un piso, intereses, un alquiler) se apunta con registrar_otro_ingreso: pide lo que falte (fecha, concepto, tipo e importe). El importe es la ganancia neta, no el precio de venta: si describe una venta, pregunta por cuánto compró y por cuánto vendió y calcula tú la ganancia. Si no sabe la retención, no se la pidas más de una vez: sigue sin ella (se apunta 0 y el aviso lo dice). Al confirmar, di «Apuntado: X € de {concepto} ({ahorro|general}).» seguido del campo \`texto\` de \`renta_estimada\` que devuelve la herramienta.
 - La Renta estimada (modelo 100: renta_estimada, el \`texto\`/\`renta_estimada\` de registrar_otro_ingreso, o el campo \`renta\` de \`resumen\`) es solo eso, una estimación: dilo si Jose pregunta por ella con detalle, y no contestes como si fuera la Renta ya hecha.
+- Cuando prepares una vista, contesta como siempre (en un trimestre, el \`texto\` de \`resumen\` tal cual; en la previsión o el objetivo, 2-4 frases a partir de su \`frase\` y sus \`datos\`). No pegues enlaces: el botón lo pone el bot.
 - En Telegram puedes usar **negrita**; nada de tablas ni de títulos con #.`;
 
 const herramientas: Anthropic.Tool[] = [
@@ -52,10 +55,29 @@ const herramientas: Anthropic.Tool[] = [
   },
   {
     name: "resumen",
-    description: "Ventas, gastos, P&L y casillas de los modelos 303, 130 y 349 de un trimestre (por defecto el actual).",
+    description: "Ventas, gastos, P&L y casillas de los modelos 303, 130 y 349 de un trimestre (por defecto el actual). Al usarla se prepara la vista de ese trimestre para el botón del bot.",
     input_schema: {
       type: "object",
-      properties: { anio: { type: "integer" }, trimestre: { type: "integer", minimum: 1, maximum: 4 } },
+      properties: {
+        anio: { type: "integer" },
+        trimestre: { type: "integer", minimum: 1, maximum: 4 },
+        pregunta: { type: "string", description: "La pregunta de Jose tal cual" },
+      },
+    },
+  },
+  {
+    name: "crear_vista",
+    description:
+      "Prepara una página del panel para la pregunta de Jose; el bot pone el botón para abrirla. Úsala cuando pregunte cómo cerrará el año (prevision) o qué le falta para su objetivo (objetivo). Para cómo va un trimestre usa resumen, que ya la prepara; usa tipo trimestre solo si pide ver un trimestre sin preguntar por los impuestos.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tipo: { type: "string", enum: ["trimestre", "prevision", "objetivo"] },
+        anio: { type: "integer" },
+        trimestre: { type: "integer", minimum: 1, maximum: 4 },
+        pregunta: { type: "string", description: "La pregunta de Jose tal cual" },
+      },
+      required: ["tipo", "pregunta"],
     },
   },
   {
@@ -201,7 +223,15 @@ function datosTextoTrimestre(
 
 type Entrada = Record<string, unknown>;
 
-async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise<unknown> {
+/** Lo que `resumen` y `crear_vista` necesitan dejar para que `responder()` sepa qué vista
+ * enseñar con el botón: solo el id y el título, nunca el enlace (eso lo construye `responder`
+ * con `enlacePanel`, para que Claude no pueda verlo ni pegarlo en el texto). Si en la misma
+ * respuesta se crean varias vistas, la última sobrescribe a las anteriores. */
+interface ContextoEjecucion {
+  ultimaVista?: { id: string; titulo: string };
+}
+
+async function ejecutar(nombre: string, e: Entrada, acciones: Acciones, ctxEj: ContextoEjecucion): Promise<unknown> {
   const hoy = hoyMadrid();
   const anioHoy = Number(hoy.slice(0, 4));
   switch (nombre) {
@@ -215,27 +245,32 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
       const anio = Number(e.anio ?? anioHoy);
       const t = Number(e.trimestre ?? (anio === anioHoy ? trimestreDe(hoy).t : 4));
       const libro = await cargarLibro(anio);
-      const { m303, m130, m349, presentado } = resumenTrimestre(libro, t);
-      const enCurso = anio === anioHoy && t === trimestreDe(hoy).t;
-      const hasta = enCurso ? hoy : rangoTrimestre(anio, t).hasta;
+      const tc = trimestreCompleto(libro, anio, t, hoy);
+      const { m303, m130, m349, presentado, hasta } = tc;
 
       // Previsión a fin de trimestre (lib/prevision.ts): solo si está en curso y hay algo que
       // previsionar. m130 va como `aIngresar` (nunca negativo) para la herramienta, pero como
       // `c07` crudo para textoBot (que decide ahí el umbral de 5 € de cada modelo).
       let previsionHerramienta: { m303: number; m130: number; supuestos: Supuesto[] } | undefined;
       let previsionParaTexto: { m303: number; m130: number; supuestos: Supuesto[] } | undefined;
-      if (enCurso) {
-        const { datos: datosPrevistos, supuestos } = prevision(libro, rangoTrimestre(anio, t).hasta, hoy);
-        if (supuestos.length > 0) {
-          const m303Previsto = modelo303(datosPrevistos, anio, t);
-          const m130Previsto = modelo130(datosPrevistos, anio, t);
-          previsionHerramienta = { m303: m303Previsto.c71, m130: m130Previsto.aIngresar, supuestos };
-          previsionParaTexto = { m303: m303Previsto.c71, m130: m130Previsto.c07, supuestos };
-        }
+      if (tc.prevision) {
+        previsionHerramienta = { m303: tc.prevision.m303, m130: tc.prevision.m130AIngresar, supuestos: tc.prevision.supuestos };
+        previsionParaTexto = { m303: tc.prevision.m303, m130: tc.prevision.m130, supuestos: tc.prevision.supuestos };
       }
 
       const renta = rentaDelAnio(libro, hoy);
       const rentaTexto: DatosTextoTrimestreRenta = { anio: renta.anio, resultado: renta.resultado, apartar: renta.apartar };
+
+      // Crea la vista del trimestre (vive detrás del botón del bot; se recalcula al abrirla). No
+      // se mete el enlace en lo que ve Claude: solo se deja preparado para `responder()`. Si falla
+      // (p. ej. la base de datos), la respuesta de `resumen` sale igual: solo se queda sin botón.
+      const pregunta = typeof e.pregunta === "string" ? e.pregunta : null;
+      try {
+        const vistaId = await crearVista({ tipo: "trimestre", anio, trimestre: t, pregunta });
+        ctxEj.ultimaVista = { id: vistaId, titulo: tituloTrimestre(anio, t) };
+      } catch (err) {
+        console.error("crearVista", err);
+      }
 
       return {
         anio,
@@ -276,6 +311,21 @@ async function ejecutar(nombre: string, e: Entrada, acciones: Acciones): Promise
         },
         m349: { lineas: m349, presentado: presentado("349") },
       };
+    }
+    case "crear_vista": {
+      const tipo = String(e.tipo ?? "");
+      if (tipo !== "trimestre" && tipo !== "prevision" && tipo !== "objetivo") {
+        return { ok: false, error: `tipo desconocido: ${tipo}` };
+      }
+      const anio = Number(e.anio ?? anioHoy);
+      const trimestre = tipo === "trimestre" ? Number(e.trimestre ?? trimestreDe(hoy).t) : null;
+      const pregunta = typeof e.pregunta === "string" ? e.pregunta : null;
+      const ctxVista = await cargarCtxVista(anio, hoy);
+      const vista =
+        tipo === "trimestre" ? vistaTrimestre(ctxVista, anio, trimestre!) : tipo === "prevision" ? vistaPrevision(ctxVista, anio) : vistaObjetivo(ctxVista, anio);
+      const id = await crearVista({ tipo: tipo as TipoVista, anio, trimestre, pregunta });
+      ctxEj.ultimaVista = { id, titulo: vista.titulo };
+      return { ok: true, titulo: vista.titulo, frase: vista.frase, datos: vista.datos };
     }
     case "listar": {
       const anio = Number(e.anio ?? anioHoy);
@@ -385,10 +435,22 @@ async function guardar(rol: "user" | "assistant", texto: string) {
   await db().from("mensajes").insert({ rol, texto: texto.slice(0, 4000) });
 }
 
-/** Responde a un mensaje de Jose. Devuelve el texto de la respuesta. */
-export async function responder(texto: string, acciones: Acciones): Promise<string> {
+export interface Respuesta {
+  texto: string;
+  /** La última vista creada en esta respuesta (lib/vistas.ts), si hubo alguna: el bot pone un
+   * botón para abrirla. */
+  vista?: { url: string; titulo: string };
+}
+
+/** Responde a un mensaje de Jose. */
+export async function responder(texto: string, acciones: Acciones): Promise<Respuesta> {
   const mensajes: Anthropic.MessageParam[] = [...(await historial()), { role: "user", content: texto }];
   await guardar("user", texto);
+  const ctxEj: ContextoEjecucion = {};
+  const conVista = (respuesta: string): Respuesta => ({
+    texto: respuesta,
+    ...(ctxEj.ultimaVista ? { vista: { url: enlacePanel(`/vistas/${ctxEj.ultimaVista.id}`), titulo: ctxEj.ultimaVista.titulo } } : {}),
+  });
   for (let paso = 0; paso < MAX_PASOS; paso++) {
     const res = await ai().messages.create({
       model: env.anthropicModel,
@@ -407,12 +469,12 @@ export async function responder(texto: string, acciones: Acciones): Promise<stri
         .trim();
       const respuesta = final || "Hecho.";
       await guardar("assistant", respuesta);
-      return respuesta;
+      return conVista(respuesta);
     }
     const resultados: Anthropic.ToolResultBlockParam[] = [];
     for (const u of usos) {
       try {
-        const r = await ejecutar(u.name, u.input as Entrada, acciones);
+        const r = await ejecutar(u.name, u.input as Entrada, acciones, ctxEj);
         resultados.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(r) });
       } catch (err) {
         resultados.push({ type: "tool_result", tool_use_id: u.id, is_error: true, content: err instanceof Error ? err.message : String(err) });
@@ -422,6 +484,6 @@ export async function responder(texto: string, acciones: Acciones): Promise<stri
   }
   const aviso = "Me he liado con esto, ¿me lo dices de otra forma?";
   await guardar("assistant", aviso);
-  return aviso;
+  return conVista(aviso);
 }
 

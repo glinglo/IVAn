@@ -10,11 +10,11 @@ import { hoyMadrid, sumarDias } from "./fiscal";
 /** En orden de restauración (las referencias primero). */
 export const TABLAS = [
   "titulares", "otros_ingresos", "ajustes", "clientes", "facturas", "gastos", "cuotas_autonomo",
-  "bienes_inversion", "presentaciones", "mensajes", "recordatorios_enviados",
+  "bienes_inversion", "presentaciones", "mensajes", "vistas", "recordatorios_enviados",
 ] as const;
 const CLAVE_ORDEN: Record<(typeof TABLAS)[number], string> = {
   titulares: "id", otros_ingresos: "id", ajustes: "id", clientes: "id", facturas: "id", gastos: "id", cuotas_autonomo: "mes",
-  bienes_inversion: "id", presentaciones: "id", mensajes: "id", recordatorios_enviados: "clave",
+  bienes_inversion: "id", presentaciones: "id", mensajes: "id", vistas: "id", recordatorios_enviados: "clave",
 };
 export const CADA_DIAS = 7;
 

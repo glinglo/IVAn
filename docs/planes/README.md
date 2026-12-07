@@ -34,6 +34,7 @@ Reglas:
 | [Respuestas claras del bot, previsión del trimestre y Renta estimada (fases H.1–H.3)](2026-12-05-respuestas-claras-prevision-y-renta.md) | Aprobado | 1 |
 | [Suministros de casa (luz, agua, gas, teléfono, internet) y gastos que llegan tarde](2026-11-30-suministros-de-casa.md) | Aprobado | 1 (antes del cierre del 4T) |
 | [Cierre del 4T de 2026 y salida de la gestoría (avisos, 303 del 4T y 390 con lo presentado y el saldo de 752,97 €)](2026-11-18-cierre-4t-y-salida-gestoria.md) | Aprobado | 1 (antes del 15/01/2027) |
+| [Vistas desde Telegram: preguntas al bot que abren una página hecha para esa pregunta](2026-12-04-vistas-desde-telegram.md) | Aprobado | 2 |
 
 ## Plantilla
 

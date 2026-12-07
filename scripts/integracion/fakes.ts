@@ -37,8 +37,9 @@ export function setTranscripcion(t: string) {
   transcripcion = t;
 }
 
-/** Para simular que Telegram falla al mandar el siguiente documento. */
-export const fallos = { siguienteDocumento: false };
+/** Para simular que Telegram falla al mandar el siguiente documento, o que la base de datos
+ * falla al crear la siguiente vista (lib/vistas.ts: crearVista). */
+export const fallos = { siguienteDocumento: false, siguienteVista: false };
 
 let siguienteMensaje = 1000;
 export const nuevoIdMensaje = () => ++siguienteMensaje;
@@ -204,6 +205,10 @@ export function arrancar(): Promise<http.Server> {
     const ruta = req.url ?? "/";
     try {
       if (ruta.startsWith("/rest/v1/")) {
+        if (ruta.startsWith("/rest/v1/vistas") && req.method === "POST" && fallos.siguienteVista) {
+          fallos.siguienteVista = false;
+          return json(res, 500, { message: "Error simulado al crear la vista" });
+        }
         const cuerpo = req.method === "GET" || req.method === "HEAD" ? undefined : await leer(req);
         const cabeceras = { ...req.headers } as Record<string, string>;
         delete cabeceras.host;
