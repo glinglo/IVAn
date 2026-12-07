@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Badge, Card, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
+import { Badge, Card, Grid, GridCell, Meter, PageHeader, Tooltip } from "@glinglo/vela-ds";
 import { Landmark, Receipt, Target, TrendingDown, Users } from "lucide-react";
 import { cargarAniosConDatos, cargarHistoricoIngresos, cargarLibro, comparativaAnual, contextoPasos, dependencia, siguientesPasos } from "@/lib/libro";
 import { bolsillo, bolsilloMes, mesesCerrados, reparto100, saludNegocio, type IndicadorNegocio } from "@/lib/negocio";
@@ -23,10 +23,10 @@ const ICONO: Record<IndicadorNegocio["clave"], typeof Target> = {
 };
 
 const TONO: Record<IndicadorNegocio["estado"], { bg: string; fg: string; badge?: "onhold" | "destructive" }> = {
-  riesgo: { bg: "bg-badge-destructive", fg: "text-badge-destructive-fg", badge: "destructive" },
-  atencion: { bg: "bg-badge-onhold", fg: "text-badge-onhold-fg", badge: "onhold" },
-  info: { bg: "bg-badge-tertiary", fg: "text-badge-tertiary-fg" },
-  bien: { bg: "bg-badge-success", fg: "text-badge-success-fg" },
+  riesgo: { bg: "bg-panel", fg: "text-danger", badge: "destructive" },
+  atencion: { bg: "bg-panel", fg: "text-warning", badge: "onhold" },
+  info: { bg: "bg-panel", fg: "text-primary" },
+  bien: { bg: "bg-panel", fg: "text-success" },
 };
 
 const capitaliza = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -110,9 +110,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             <AvisosInicio destacado={destacado} resto={resto} ocultoHoy={ocultoHoy} hoy={hoy} />
           </div>
 
-          <Card className="p-4 lg:p-6 gap-5">
-            <div className="flex flex-col lg:flex-row gap-5">
-              <div className="flex flex-col gap-2 lg:basis-1/2">
+          <Grid columns={3}>
+              <GridCell className="lg:p-6">
                 <div className="flex items-center gap-2">
                   <h3 className="text-eyebrow text-tertiary">Te queda limpio</h3>
                   <Tooltip content="Lo que entra menos lo que sale de tu cuenta: gastos, cuota de autónomo e IRPF (el 20 % de tu beneficio, lo que va al 130). Sin el ajuste de la Renta.">
@@ -149,31 +148,22 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                     Ponte un objetivo ›
                   </a>
                 )}
-              </div>
-
-              <div className="hidden lg:block w-px bg-separator" />
-              <div className="lg:hidden h-px bg-separator" />
-
-              <div className="flex gap-4 lg:basis-1/2">
-                <div className="flex flex-col gap-1 flex-1">
+              </GridCell>
+                <GridCell className="lg:p-6">
                   <h3 className="text-eyebrow text-tertiary">Facturado</h3>
                   <span className="text-title">{eurosSinCentimos(b.facturado)}</span>
                   <span className="text-caption text-tertiary">
                     ≈ {eurosSinCentimos(round2(b.facturado / Math.max(1, periodoMeses.length)))} al mes · sin IVA
                   </span>
-                </div>
-                <div className="flex flex-col gap-1 flex-1">
+                </GridCell>
+                <GridCell className="lg:p-6">
                   <h3 className="text-eyebrow text-tertiary">Gastado</h3>
                   <span className="text-title">{eurosSinCentimos(round2(b.gastos + b.cuota))}</span>
                   <span className="text-caption text-tertiary">
                     Gastos {eurosSinCentimos(b.gastos)} + autónomo {eurosSinCentimos(b.cuota)}
                   </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="h-px bg-separator" />
-
+                </GridCell>
+            <GridCell span="full" className="gap-3 lg:p-6">
             <div className="flex flex-col gap-3">
               <h3 className="text-eyebrow text-tertiary">De cada 100 € que facturas</h3>
               <RepartoCien
@@ -194,7 +184,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                 Cómo se calcula ›
               </a>
             </p>
-          </Card>
+            </GridCell>
+          </Grid>
 
           <Card className="p-4 lg:p-6 gap-3">
             <div className="flex items-center justify-between">
@@ -205,19 +196,19 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             </div>
 
             {aRevisar.length === 0 ? (
-              <p className="text-body font-semibold">Todo en verde</p>
+              <p className="text-body font-medium">Todo en verde</p>
             ) : (
               aRevisar.map((i) => {
                 const Icono = ICONO[i.clave];
                 const tono = TONO[i.estado];
                 return (
                   <a key={i.clave} href={i.enlace?.href ?? "#"} className="flex items-start gap-3 py-3 border-t border-separator first:border-t-0">
-                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${tono.bg} ${tono.fg}`}>
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-line ${tono.bg} ${tono.fg}`}>
                       <Icono size={16} />
                     </span>
                     <div className="flex flex-col gap-1 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-body font-semibold">{i.titulo}</span>
+                        <span className="text-body font-medium">{i.titulo}</span>
                         {tono.badge && <Badge type={tono.badge}>{i.estado === "riesgo" ? "Riesgo" : "Atención"}</Badge>}
                       </div>
                       {i.detalle && <span className="text-body">{i.detalle}</span>}
@@ -232,10 +223,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
               <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-separator">
                 <span className="text-caption text-tertiary">Bien:</span>
                 {bien.map((i) => (
-                  <span key={i.clave} className="inline-flex items-center gap-1.5 rounded-full bg-badge-success px-2.5 py-1 text-caption font-medium text-badge-success-fg">
-                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                  <Badge key={i.clave} type="success">
                     {i.titulo}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             )}

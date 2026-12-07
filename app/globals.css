@@ -3,7 +3,10 @@
 @source "../node_modules/@glinglo/vela-ds/dist";
 
 @theme {
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Lila de IVAn. En Vela 1.0 la marca solo marca (foco, selección, serie actual):
+     el botón primario va en tinta, así que ya no hacen falta ajustes de texto para marca clara. */
   --color-brand-50:  #FBF9FF; --color-brand-100: #F5EFFF; --color-brand-200: #ECE0FF;
   --color-brand-300: #E0CDFF; --color-brand-400: #D2B8FF; --color-brand-500: #C1A9EE;
   --color-brand-600: #9B84C8; --color-brand-700: #7865A2; --color-brand-800: #5D4E7F;
@@ -11,24 +14,14 @@
 }
 @layer base {
   :root {
-    --color-text-btn-primary:          var(--color-gray-950);  /* 9,78:1 sobre 500 */
-    --color-text-nav-item-active:      var(--color-brand-800); /* 6,53:1 sobre 100 */
-    --color-text-link-secondary:       var(--color-brand-700); /* 5,02:1 */
-    --color-text-link-secondary-hover: var(--color-brand-800);
-    --color-text-brand:                var(--color-brand-700);
-    --color-focus-ring:                var(--color-brand-700);
-    --color-bg-badge-onhold:   var(--color-yellow-100);
-    --color-text-badge-onhold: var(--color-yellow-800);  /* 6,38:1 */
-    --color-bg-alert-help:     var(--color-yellow-100);
-    --color-text-alert-help:   var(--color-yellow-800);
-    --color-text-link-help:       var(--color-yellow-700);
-    --color-text-link-help-hover: var(--color-yellow-800);
+    /* El lila 500 apenas se ve sobre blanco: la marca de selección y la serie actual usan el 600 (el foco es azul desde Vela 1.1). */
+    --color-accent-default: var(--color-brand-600);
   }
 
   /* Esta versión del panel es solo modo claro (ver el plan del rediseño): nada de
      prefers-color-scheme. El oscuro con lila se diseña después. */
   body {
-    font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-family: var(--font-sans);
     color: var(--color-text-primary);
     background: var(--color-bg-primary);
     -webkit-font-smoothing: antialiased;

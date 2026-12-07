@@ -45,9 +45,9 @@ export function VisorArchivo({
           <div className="flex-1 min-h-0">
             {mimeDeArchivo(path) === "imagen" ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt={titulo} className="w-full h-auto rounded-md" />
+              <img src={url} alt={titulo} className="w-full h-auto rounded-control" />
             ) : (
-              <iframe src={url} title={titulo} className="w-full h-full min-h-[70vh] rounded-md border border-separator" />
+              <iframe src={url} title={titulo} className="w-full h-full min-h-[70vh] rounded-control border border-separator" />
             )}
           </div>
           <div className="flex gap-4">

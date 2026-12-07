@@ -112,7 +112,7 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
           <span>IRPF (20 % de {eurosSinCentimos(beneficioIrpf)} de beneficio)</span>
           <span>-{eurosSinCentimos(b.irpf)}</span>
         </div>
-        <div className="flex items-center justify-between text-body font-semibold">
+        <div className="flex items-center justify-between text-body font-medium">
           <span>Te queda</span>
           <span>{eurosSinCentimos(b.teQueda)}</span>
         </div>
@@ -190,7 +190,7 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
 
         <div className="h-px bg-separator" />
 
-        <div className="flex items-center justify-between text-body font-semibold">
+        <div className="flex items-center justify-between text-body font-medium">
           <span>Rendimiento neto</span>
           <span>{eurosSinCentimos(p.rendimientoNeto)}</span>
         </div>
@@ -208,7 +208,7 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
             {nombreMes(plazoTrimestral(anio, tPendiente).apertura)})
           </p>
         )}
-        <div className="flex items-center justify-between text-body font-semibold">
+        <div className="flex items-center justify-between text-body font-medium">
           <span>Te queda</span>
           <span>≈ {eurosSinCentimos(teQueda)}</span>
         </div>
@@ -265,7 +265,7 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
                 <span>{eurosSinCentimos(renta.cuotaAhorro)}</span>
               </div>
             )}
-            <div className="flex items-center justify-between text-body font-semibold">
+            <div className="flex items-center justify-between text-body font-medium">
               <span>Cuota total</span>
               <span>{eurosSinCentimos(renta.cuotaTotal)}</span>
             </div>
@@ -280,7 +280,7 @@ export default async function ComoSeCalcula({ searchParams }: { searchParams: Pr
               </div>
               <p className="text-caption text-tertiary">El 130 del año (presentado o, para el resto, previsto) más las retenciones de las facturas y de los otros ingresos.</p>
             </div>
-            <div className="flex items-center justify-between text-body font-semibold">
+            <div className="flex items-center justify-between text-body font-medium">
               <span>Resultado</span>
               <span>{renta.resultado <= 0 ? `Te devuelven ${eurosSinCentimos(-renta.resultado)}` : `${eurosSinCentimos(renta.resultado)} a pagar en junio`}</span>
             </div>

@@ -229,9 +229,9 @@ export default async function Gastos({
                         <span>{ETIQUETA_CATEGORIA[c]}</span>
                         <span>{eurosSinCentimos(importe)}</span>
                       </div>
-                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="h-2 bg-chart-track overflow-hidden">
                         <div
-                          className="h-full rounded-full"
+                          className="h-full"
                           style={{ width: `${Math.round((importe / totalCategorias) * 100)}%`, backgroundColor: COLOR_CATEGORIA[c] }}
                         />
                       </div>

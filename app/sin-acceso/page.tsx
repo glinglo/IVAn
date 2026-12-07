@@ -9,12 +9,12 @@ export default async function SinAcceso({ searchParams }: { searchParams: Promis
         {caducado ? (
           <>
             El enlace ha caducado. Pídele la vista otra vez a IVAn o escribe{" "}
-            <code className="bg-gray-100 rounded-md px-1.5 py-0.5">/panel</code>.
+            <code className="bg-secondary rounded-control px-1.5 py-0.5">/panel</code>.
           </>
         ) : (
           <>
             Para entrar, escribe{" "}
-            <code className="bg-gray-100 rounded-md px-1.5 py-0.5">/panel</code> a IVAn en Telegram y abre el enlace
+            <code className="bg-secondary rounded-control px-1.5 py-0.5">/panel</code> a IVAn en Telegram y abre el enlace
             que te mande.
           </>
         )}
