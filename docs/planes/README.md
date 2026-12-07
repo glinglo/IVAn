@@ -52,3 +52,4 @@ Fecha · Autor del plan
 ```
 | [IVAn con Vela 1.0.0-beta.2](2026-12-07-vela-1-0-beta.md) | Hecho | 2 (prueba antes de la 1.0.0) |
 | [IVAn con Vela 1.0.0](2026-12-07-vela-1-0-0.md) | Hecho | 2 |
+| [IVAn con Vela 1.1.0](2026-12-07-vela-1-1-0.md) | En revisión | 2 |

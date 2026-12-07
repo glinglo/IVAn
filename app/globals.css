@@ -14,7 +14,7 @@
 }
 @layer base {
   :root {
-    /* El lila 500 apenas se ve como contorno de foco sobre blanco: el foco y la marca de selección usan el 600. */
+    /* El lila 500 apenas se ve sobre blanco: la marca de selección y la serie actual usan el 600 (el foco es azul desde Vela 1.1). */
     --color-accent-default: var(--color-brand-600);
   }
 
