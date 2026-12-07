@@ -215,7 +215,7 @@ export default async function Ventas({
 
         <aside aria-label="Próxima factura, dependencia y clientes" className="flex flex-col gap-4">
           {proxima && (
-            <Card className="gap-3 bg-brand-100">
+            <Card className="gap-3 border-l-2 border-l-accent">
               <h3 className="text-eyebrow text-tertiary">Próxima factura · en {proxima.diasHastaFinMes} días</h3>
               <div className="text-title">
                 {capitaliza(nombreMes(`${proxima.mes}-01`))} · {proxima.cliente}
@@ -288,12 +288,12 @@ export default async function Ventas({
                   return (
                     <li key={a} className="flex flex-col gap-1">
                       <div className="flex items-center justify-between text-body">
-                        <span className={a === anio ? "text-brand-700 font-semibold" : undefined}>{a}</span>
+                        <span className={a === anio ? "text-primary font-medium" : undefined}>{a}</span>
                         <span>{eurosSinCentimos(valor)}</span>
                       </div>
-                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="h-2 bg-chart-track overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${a === anio ? "bg-brand-500" : "bg-gray-300"}`}
+                          className={`h-full ${a === anio ? "bg-chart-primary" : "bg-chart-muted"}`}
                           style={{ width: `${Math.round((valor / max) * 100)}%` }}
                         />
                       </div>

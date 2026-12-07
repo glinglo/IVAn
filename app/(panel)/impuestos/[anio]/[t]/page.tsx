@@ -215,7 +215,7 @@ export default async function Trimestre({
               )}
 
               {notaSaldo && <p className="text-body">{notaSaldo}</p>}
-              {notaDevolucion && <p className="text-body font-semibold">{notaDevolucion}</p>}
+              {notaDevolucion && <p className="text-body font-medium">{notaDevolucion}</p>}
 
               <div className="h-px bg-separator" />
 
@@ -314,7 +314,7 @@ export default async function Trimestre({
 
         {datos ? (
           <aside aria-label="Plazo, cómo presentarlo y los demás modelos" className="flex flex-col gap-4 lg:col-start-2">
-            <Card className="gap-3 bg-brand-100">
+            <Card className="gap-3 border-l-2 border-l-accent">
               <h3 className="text-eyebrow text-tertiary">Plazo</h3>
               <p className="text-body">
                 Del {fechaES(plazo.apertura)} al {fechaES(plazo.fin)}. Domiciliación hasta aprox. el {fechaES(plazo.finDomiciliacion)}.
