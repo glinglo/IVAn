@@ -6,7 +6,7 @@
 
 import { db } from "./db";
 import { meses } from "./calculo";
-import { euros, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
+import { euros, eurosSinCentimos, nombreMes, pct, plazoTrimestral, rangoTrimestre, round2, trimestreDe } from "./fiscal";
 import { resultado130Mostrado } from "./impuestos";
 import { bolsillo, bolsilloMes, escenarioObjetivo, facturacionParaObjetivo, mesesCerrados } from "./negocio";
 import { prevision, type Prevision } from "./prevision";
@@ -30,15 +30,23 @@ export interface ParamsVista {
 }
 
 export type Bloque =
-  | { tipo: "cifra"; titulo: string; valor: number; unidad?: "al mes"; aprox?: boolean; nota?: string; comparaciones?: { texto: string; pct: number | null }[] }
-  | { tipo: "barrasMes"; titulo: string; meses: { mes: string; estimado?: boolean; abierto?: boolean; porCliente: { cliente: string; base: number }[] }[] }
+  | {
+      tipo: "cifra";
+      titulo: string;
+      valor: number;
+      unidad?: "al mes";
+      aprox?: boolean;
+      nota?: string;
+      comparaciones?: { texto: string; pct: number | null }[];
+      /** El `Meter` del objetivo, pegado a esta cifra (en vez de un bloque `progreso` suelto). */
+      progreso?: { actual: number; objetivo: number };
+    }
+  | { tipo: "barrasMes"; titulo: string; meses: { mes: string; estimado?: boolean; abierto?: boolean; porCliente: { cliente: string; base: number }[] }[]; notas?: string[] }
   | { tipo: "desglose"; titulo: string; lineas: LineaDesglose[]; total: { texto: string; valor: number } }
   | { tipo: "aviso"; tono: "atencion" | "info" | "bien"; texto: string }
   | { tipo: "impuestos"; titulo: string; filas: FilaImpuesto[]; nota?: string; plazo?: string }
-  | { tipo: "anioAnio"; anios: { anio: number; valor: number; estimado?: boolean }[] }
-  | { tipo: "progreso"; actual: number; objetivo: number }
-  | { tipo: "escenarios"; filas: Escenario[]; nota: string }
-  | { tipo: "supuestos"; lineas: string[] };
+  | { tipo: "anioAnio"; anios: { anio: number; valor: number; estimado?: boolean }[]; nota?: string }
+  | { tipo: "escenarios"; filas: Escenario[]; nota: string; clientePrincipal?: string };
 
 export interface LineaDesglose {
   texto: string;
@@ -69,7 +77,10 @@ export interface VistaCompuesta {
   titulo: string;
   frase: string;
   periodo: string;
-  bloques: Bloque[];
+  /** Lo que se ve sin tocar nada: la respuesta (frase y una o dos cifras clave). */
+  arriba: Bloque[];
+  /** El resto, detrás de pestañas; vacío si la vista no tiene (p. ej. «objetivo»). */
+  pestanas: { id: string; titulo: string; bloques: Bloque[] }[];
   datos: Record<string, number | string | null>;
 }
 
@@ -261,7 +272,7 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
   const partesFrase: string[] = [];
   if (pctAnterior !== null) partesFrase.push(`${fraseVariacion(pctAnterior)} que en el ${nombreAnterior}`);
   if (pctAnioAnterior !== null) partesFrase.push(`${fraseVariacion(pctAnioAnterior)} que en el ${t}T de ${anio - 1}`);
-  const frase = `Facturaste ${euros(valorActual)}${partesFrase.length ? `, ${partesFrase.join(" y ")}` : ""}.`;
+  const frase = `Facturaste ${eurosSinCentimos(valorActual)}${partesFrase.length ? `, ${partesFrase.join(" y ")}` : ""}.`;
 
   const comparaciones: { texto: string; pct: number | null }[] = [];
   if (pctAnterior !== null) comparaciones.push({ texto: `vs. ${nombreAnterior}`, pct: pctAnterior });
@@ -297,7 +308,7 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
           avisos.push({
             tipo: "aviso",
             tono: "atencion",
-            texto: `En ${nombreMes(`${mes}-01`)} ${nombreCorto(dep.cliente)} facturó ${euros(valorMes)}, un ${bajada} % menos que un mes normal (${euros(mediana)}).`,
+            texto: `En ${nombreMes(`${mes}-01`)} ${nombreCorto(dep.cliente)} facturó ${eurosSinCentimos(valorMes)}, un ${bajada} % menos que un mes normal (${eurosSinCentimos(mediana)}).`,
           });
         }
       }
@@ -371,16 +382,28 @@ export function vistaTrimestre(ctx: CtxVista, anio: number, t: number): VistaCom
 
   const renta = rentaDelAnio(libro, ctx.hoy);
 
+  // Arriba, como mucho un aviso: el primero de tono "atencion" (si lo hay). El resto (otros de
+  // "atencion" y todos los de "info", como el de "Sin Volta…") se convierten en notas de texto
+  // bajo la barra de meses, en vez de bloques `aviso` aparte.
+  const avisoArriba = avisos.find((a) => a.tipo === "aviso" && a.tono === "atencion") as Extract<Bloque, { tipo: "aviso" }> | undefined;
+  const notasMeses = avisos.filter((a) => a !== avisoArriba).map((a) => (a as Extract<Bloque, { tipo: "aviso" }>).texto);
+
   return {
     titulo: tituloTrimestre(anio, t),
     frase,
     periodo: periodoDeRango(desde, hasta),
-    bloques: [
+    arriba: [
       { tipo: "cifra", titulo: "Facturado", valor: valorActual, aprox: tc.enCurso, comparaciones },
-      { tipo: "barrasMes", titulo: "Por mes y cliente", meses: barrasMes },
-      ...avisos,
-      desglose,
-      impuestos,
+      ...(avisoArriba ? [avisoArriba] : []),
+    ],
+    pestanas: [
+      {
+        id: "meses",
+        titulo: "Meses",
+        bloques: [{ tipo: "barrasMes", titulo: "Por mes y cliente", meses: barrasMes, ...(notasMeses.length ? { notas: notasMeses } : {}) }],
+      },
+      { id: "limpio", titulo: "Limpio", bloques: [desglose] },
+      { id: "impuestos", titulo: "Impuestos", bloques: [impuestos] },
     ],
     datos: {
       facturado: valorActual,
@@ -417,26 +440,26 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
   const pctAnioAnterior = valorAnioAnterior !== null ? pctVariacion(total, valorAnioAnterior) : null;
 
   let frase = cerrado
-    ? `Facturaste ${euros(total)} en ${anio}`
-    : `Si se repite lo de siempre, cierras ${anio} con ≈ ${euros(total)} facturados`;
+    ? `Facturaste ${eurosSinCentimos(total)} en ${anio}`
+    : `Si se repite lo de siempre, cierras ${anio} con ≈ ${eurosSinCentimos(total)} facturados`;
   frase += pctAnioAnterior !== null ? `, ${fraseVariacion(pctAnioAnterior)} que en ${anio - 1}.` : ".";
 
   // Tres años seguidos bajando (incluido este): tres caídas consecutivas en el histórico de 4T.
+  // Antes era una frase más; ahora es una nota del bloque "Años" (pestaña del mismo nombre).
   const h4T = ctx.historico.filter((x) => x.trimestre === 4 && x.anio < anio).sort((a, b) => a.anio - b.anio);
   const serie = [...h4T.map((x) => x.ingresos_acumulados), total];
   let tresCayendo = serie.length >= 4;
   if (tresCayendo) {
     for (let i = serie.length - 3; i < serie.length; i++) tresCayendo = tresCayendo && serie[i] < serie[i - 1];
   }
-  if (tresCayendo) frase += " Es el tercer año seguido que facturas menos.";
 
   const mesesFaltanTexto = previsto > 0 ? meses(hoy.slice(0, 7), `${anio}-12`).map((m) => nombreMes(`${m}-01`)).join(" y ") : "";
   const cifraTotal: Bloque = {
     tipo: "cifra",
-    titulo: cerrado ? "Facturado" : "Previsión del año",
+    titulo: cerrado ? "Facturado" : "Facturarás",
     valor: total,
     aprox: !cerrado,
-    ...(previsto > 0 ? { nota: `${euros(real)} ya facturados + ≈ ${euros(previsto)} en ${mesesFaltanTexto}` } : {}),
+    ...(previsto > 0 ? { nota: `${eurosSinCentimos(real)} ya facturados + ≈ ${eurosSinCentimos(previsto)} en ${mesesFaltanTexto}` } : {}),
   };
 
   // Barras de los 12 meses, con los estimados marcados.
@@ -464,6 +487,7 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
   const anioAnio: Bloque = {
     tipo: "anioAnio",
     anios: [...h4T.slice(-3).map((x) => ({ anio: x.anio, valor: x.ingresos_acumulados })), { anio, valor: total, estimado: !cerrado }],
+    ...(tresCayendo ? { nota: "Es el tercer año seguido que facturas menos." } : {}),
   };
 
   // «Te quedará limpio»: los meses ya cerrados tal cual, y los que faltan con la previsión.
@@ -473,7 +497,14 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
   const teQuedaAnio = sumaB((x) => x.teQueda);
   const alMesAnio = round2(teQuedaAnio / 12);
   const objetivo = libro.ajustes.objetivo_neto_mensual;
-  const cifraTeQueda: Bloque = { tipo: "cifra", titulo: "Te quedará limpio", valor: alMesAnio, unidad: "al mes", aprox: !cerrado };
+  const cifraTeQueda: Bloque = {
+    tipo: "cifra",
+    titulo: "Te quedará limpio",
+    valor: alMesAnio,
+    unidad: "al mes",
+    aprox: !cerrado,
+    ...(objetivo ? { progreso: { actual: alMesAnio, objetivo } } : {}),
+  };
 
   // Impuestos del 4T: previsto a fin de trimestre si está en curso, calculado si no.
   const tc4T = trimestreCompleto(libro, anio, 4, hoy);
@@ -485,27 +516,34 @@ export function vistaPrevision(ctx: CtxVista, anio: number): VistaCompuesta {
   const rentaTexto = lineaRenta({ anio: renta.anio, resultado: renta.resultado, apartar: renta.apartar });
   const cifraRenta: Bloque = { tipo: "cifra", titulo: `Renta ${renta.anio} estimada`, valor: renta.resultado, aprox: true, nota: rentaTexto };
 
-  const lineasSupuestos: string[] = [
-    ...prev.supuestos.filter((s) => s.tipo === "factura").map((s) => `Factura de ${nombreMes(`${s.mes}-01`)} a ${s.nombre} (${euros(s.base)})`),
-  ];
-  const gastosSupuestos = prev.supuestos.filter((s) => s.tipo === "gasto");
-  if (gastosSupuestos.length) {
-    const totalGastos = round2(gastosSupuestos.reduce((s, g) => s + g.base, 0));
-    lineasSupuestos.push(`${gastosSupuestos.length} suscripci${gastosSupuestos.length === 1 ? "ón" : "ones"} (≈ ${euros(totalGastos)})`);
+  // Notas bajo la barra de meses (antes, el bloque "supuestos" aparte): qué clientes/suscripciones
+  // supone la previsión, solo si el año no está cerrado y hay algo que suponer.
+  const notasMeses: string[] = [];
+  if (!cerrado && prev.supuestos.length) {
+    notasMeses.push(...prev.supuestos.filter((s) => s.tipo === "factura").map((s) => `Factura de ${nombreMes(`${s.mes}-01`)} a ${s.nombre} (${eurosSinCentimos(s.base)})`));
+    const gastosSupuestos = prev.supuestos.filter((s) => s.tipo === "gasto");
+    if (gastosSupuestos.length) {
+      const totalGastos = round2(gastosSupuestos.reduce((s, g) => s + g.base, 0));
+      notasMeses.push(`${gastosSupuestos.length} suscripci${gastosSupuestos.length === 1 ? "ón" : "ones"} (≈ ${eurosSinCentimos(totalGastos)})`);
+    }
+    notasMeses.push("Ningún cliente nuevo");
   }
-  lineasSupuestos.push("Ningún cliente nuevo");
-  const supuestos: Bloque = { tipo: "supuestos", lineas: lineasSupuestos };
-
-  const bloques: Bloque[] = [cifraTotal, { tipo: "barrasMes", titulo: "Por mes", meses: barrasMes }, anioAnio, cifraTeQueda];
-  if (objetivo) bloques.push({ tipo: "progreso", actual: alMesAnio, objetivo });
-  bloques.push(impuestos4T, cifraRenta);
-  if (!cerrado && prev.supuestos.length) bloques.push(supuestos);
 
   return {
     titulo: cerrado ? `Tu ${anio}` : `Tu previsión de ${anio}`,
     frase,
     periodo: `enero–diciembre ${anio}`,
-    bloques,
+    arriba: [cifraTotal, cifraTeQueda],
+    pestanas: [
+      {
+        id: "meses",
+        titulo: "Meses",
+        bloques: [{ tipo: "barrasMes", titulo: "Por mes", meses: barrasMes, ...(notasMeses.length ? { notas: notasMeses } : {}) }],
+      },
+      { id: "anios", titulo: "Años", bloques: [anioAnio] },
+      { id: "impuestos", titulo: "Impuestos", bloques: [impuestos4T] },
+      { id: "renta", titulo: "Renta", bloques: [cifraRenta] },
+    ],
     datos: {
       facturado_real: real,
       facturado_total: total,
@@ -527,7 +565,8 @@ export function vistaObjetivo(ctx: CtxVista, anio: number): VistaCompuesta {
       titulo: "Tu objetivo",
       frase: "Todavía no tienes un objetivo puesto.",
       periodo: "",
-      bloques: [{ tipo: "aviso", tono: "info", texto: "Para ver tu camino al objetivo, dile al bot: /ajustes objetivo: 3000" }],
+      arriba: [{ tipo: "aviso", tono: "info", texto: "Para ver tu camino al objetivo, dile al bot: /ajustes objetivo: 3000" }],
+      pestanas: [],
       datos: { objetivo: null },
     };
   }
@@ -582,37 +621,44 @@ export function vistaObjetivo(ctx: CtxVista, anio: number): VistaCompuesta {
     });
   }
 
-  // Si ya se llega al objetivo no hace falta ningún cliente nuevo: el cálculo saldría en 0 €.
+  // Una sola cuenta para lo que falta: lo mismo que "Harían falta" (facturacionNecesaria) menos lo
+  // que ya facturas al mes, redondeado hacia arriba a 50 — la misma Y en la frase y en el
+  // escenario de «cliente nuevo» (si ya se llega al objetivo, no hace falta ningún cliente nuevo:
+  // el cálculo saldría en 0 €).
+  const delta = Math.max(0, facturacionNecesaria - facturadoAlMes);
+  const incrementoMensual = Math.ceil(delta / 50) * 50;
   if (!llegaYa) {
-    const faltaBruto = Math.max(0, (objetivo - b.alMes) / 0.8);
-    const deltaClienteNuevo = Math.ceil(faltaBruto / 50) * 50;
-    const teQuedaClienteNuevo = escenarioObjetivo(b, deltaClienteNuevo);
+    const teQuedaClienteNuevo = escenarioObjetivo(b, incrementoMensual);
     escenarios.push({
-      texto: `Un cliente nuevo de ${euros(deltaClienteNuevo)} al mes`,
+      texto: `Un cliente nuevo de ${eurosSinCentimos(incrementoMensual)} al mes`,
       teQuedaAlMes: teQuedaClienteNuevo,
       pctObjetivo: pctObjetivoDe(teQuedaClienteNuevo),
-      dependenciaPct: dependenciaTrasDelta(false, deltaClienteNuevo),
+      dependenciaPct: dependenciaTrasDelta(false, incrementoMensual),
       llega: teQuedaClienteNuevo >= objetivo,
       destacado: true,
     });
   }
 
-  const mejor = escenarios.find((e) => e.destacado) ?? escenarios[0];
   const frase = llegaYa
     ? "Ya llegas a tu objetivo."
-    : `Te faltan ≈ ${euros(round2(objetivo - b.alMes))} limpios al mes. Lo que más ayuda: ${mejor.texto.toLowerCase()}.`;
+    : `Te faltan ≈ ${eurosSinCentimos(round2(objetivo - b.alMes))} limpios al mes: tendrías que facturar unos ${eurosSinCentimos(incrementoMensual)} más al mes.`;
 
   return {
     titulo: "Tu camino al objetivo",
     frase,
     periodo: `${anio}, hasta hoy`,
-    bloques: [
-      { tipo: "cifra", titulo: "Hoy te queda limpio", valor: b.alMes, unidad: "al mes" },
-      { tipo: "progreso", actual: b.alMes, objetivo },
+    arriba: [
+      { tipo: "cifra", titulo: "Hoy te queda limpio", valor: b.alMes, unidad: "al mes", progreso: { actual: b.alMes, objetivo } },
       { tipo: "cifra", titulo: "Facturas al mes", valor: facturadoAlMes, unidad: "al mes" },
       { tipo: "cifra", titulo: "Harían falta", valor: facturacionNecesaria, unidad: "al mes", aprox: true },
-      { tipo: "escenarios", filas: escenarios, nota: "Con el 80 % libre y el 20 % de IRPF a cuenta, como en el resto del panel." },
+      {
+        tipo: "escenarios",
+        filas: escenarios,
+        nota: "Con el 80 % libre y el 20 % de IRPF a cuenta, como en el resto del panel.",
+        ...(dep ? { clientePrincipal: nombreCorto(dep.cliente) } : {}),
+      },
     ],
+    pestanas: [],
     datos: {
       objetivo,
       te_queda_al_mes: b.alMes,

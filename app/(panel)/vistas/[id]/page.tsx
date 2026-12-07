@@ -1,9 +1,9 @@
 import { Badge, Button, PageHeader } from "@glinglo/vela-ds";
 import { cargarCtxVista, cargarVista, vistaObjetivo, vistaPrevision, vistaTrimestre } from "@/lib/vistas";
 import { hoyMadrid } from "@/lib/fiscal";
+import { Arriba } from "@/components/vistas/Arriba";
 import { Bloques } from "@/components/vistas/Bloques";
-
-const BOT_URL = "https://t.me/Ivanelgestorbot";
+import { Pestanas } from "@/components/vistas/Pestanas";
 
 /** "Creada el 04/12/2026 a las 18:32". */
 function fechaHora(iso: string): string {
@@ -34,21 +34,16 @@ export default async function VistaPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="flex flex-col gap-6 max-w-[640px] mx-auto w-full">
-      <PageHeader
-        title={vista.titulo}
-        subtitle={vista.periodo || undefined}
-        actions={
-          <Button href={BOT_URL} target="_blank" variant="secondary" size="sm">
-            Volver al bot
-          </Button>
-        }
-      />
-      <div className="flex flex-col gap-3">
-        {v.pregunta && <Badge type="tertiary">{v.pregunta}</Badge>}
-        <p className="text-body">{vista.frase}</p>
-        <p className="text-caption text-tertiary">Creada el {fechaHora(v.creada)} · cifras de hoy</p>
-      </div>
-      <Bloques bloques={vista.bloques} />
+      {v.pregunta && <Badge type="tertiary" className="self-start">{v.pregunta}</Badge>}
+      <PageHeader title={vista.titulo} subtitle={vista.periodo || undefined} />
+      <p className="text-body">{vista.frase}</p>
+      <Arriba bloques={vista.arriba} />
+      {vista.pestanas.length > 0 && (
+        <Pestanas
+          pestanas={vista.pestanas.map((p) => ({ id: p.id, titulo: p.titulo, panel: <Bloques bloques={p.bloques} /> }))}
+        />
+      )}
+      <p className="text-caption text-tertiary">Creada el {fechaHora(v.creada)} · cifras de hoy</p>
     </div>
   );
 }

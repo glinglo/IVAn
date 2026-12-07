@@ -16,6 +16,7 @@ export function BloqueAnioAnio({ bloque }: { bloque: Extract<Bloque, { tipo: "an
         pendingLabel="previsto"
         aria-label="Facturado de cada año"
       />
+      {bloque.nota && <p className="text-body text-tertiary">{bloque.nota}</p>}
     </div>
   );
 }

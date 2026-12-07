@@ -35,6 +35,13 @@ export function BloqueBarrasMes({ bloque }: { bloque: Extract<Bloque, { tipo: "b
         pendingLabel={algunEstimado ? "previsto" : "mes abierto"}
         aria-label={bloque.titulo}
       />
+      {bloque.notas && bloque.notas.length > 0 && (
+        <ul className="flex flex-col gap-1 text-body text-tertiary list-disc list-inside">
+          {bloque.notas.map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

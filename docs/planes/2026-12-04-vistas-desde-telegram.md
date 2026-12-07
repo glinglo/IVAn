@@ -366,3 +366,81 @@ Validado: `npm test` (262/262, con los 5 tests nuevos de este punto; el del punt
 integración), `npx tsc --noEmit`, `npm run build`, `npm run humo` (22/22 rutas) y las 73
 conversaciones de `scripts/integracion/conversaciones.ts` (72 + 1 nueva), contra el Postgres +
 PostgREST de pruebas.
+
+### Segunda vuelta: vistas ligeras (07/12)
+
+Jose aprobó el 07/12 un segundo diseño en el lienzo del panel, fila «Propuesta 07/12 · Vistas
+ligeras» (artboards `VistaLigera3T`, `VistaLigeraPrevision`, `VistaLigeraObjetivo`). Idea: arriba
+solo la respuesta (frase y una o dos cifras); el resto, detrás de pestañas. No cambia ningún
+cálculo fiscal ni de negocio — solo cómo `lib/vistas.ts` agrupa y da formato a los mismos bloques,
+y los componentes que los pintan — salvo un cambio explícito en `vistaObjetivo` (ver más abajo).
+
+1. **Forma de `VistaCompuesta`.** `bloques: Bloque[]` se parte en `arriba: Bloque[]` (la respuesta)
+   y `pestanas: { id, titulo, bloques }[]` (vacío si no hay, como en «objetivo»). El catálogo
+   `Bloque` cambia: el `Meter` del objetivo pasa a ser un campo `progreso?` dentro de la propia
+   cifra (se quita el tipo `progreso` suelto); `barrasMes` gana `notas?: string[]` (avisos y
+   supuestos que antes eran su propio bloque); `anioAnio` gana `nota?`; `escenarios` gana
+   `clientePrincipal?`; se quita el tipo `supuestos` (su contenido pasa a `barrasMes.notas`).
+   - **Trimestre**: arriba, la cifra «Facturado» y, como mucho, el primer aviso de tono
+     "atencion"; el resto de avisos (y los de tono "info", como «Sin Volta…») se convierten en
+     notas de `barrasMes`. Pestañas: «Meses» (`barrasMes`), «Limpio» (`desglose`), «Impuestos»
+     (`impuestos`, con su nota y su plazo).
+   - **Previsión**: arriba, dos cifras — «Facturarás»/«Facturado» (si cerrado) con su nota de lo ya
+     facturado, y «Te quedará limpio» con su `progreso` pegado. La frase de "tercer año seguido"
+     se mueve a la nota del bloque `anioAnio`. Pestañas: «Meses» (`barrasMes`, con las notas de la
+     previsión — clientes recurrentes, suscripciones, "Ningún cliente nuevo" — en vez del bloque
+     `supuestos`), «Años» (`anioAnio`), «Impuestos» (el 4T), «Renta» (la cifra de la Renta).
+   - **Objetivo**, sin pestañas: «Hoy te queda limpio» con su `progreso`, debajo «Facturas al mes»
+     y «Harían falta» (dos cifras, agrupadas), y los escenarios. **Una sola cuenta para lo que
+     falta**: `incrementoMensual = Math.ceil(max(0, facturacionNecesaria − facturadoAlMes) / 50) *
+     50` — la misma Y en la frase («tendrías que facturar unos Y € más al mes») y en el escenario
+     de «cliente nuevo» (antes cada uno calculaba su propio redondeo con fórmulas distintas). El
+     bloque `escenarios` lleva el nombre corto del cliente principal (`clientePrincipal`), para
+     pintar «el X % de Zapflow» en vez de «el X % de un cliente».
+   - Frases y cifras grandes, sin céntimos (`eurosSinCentimos` en vez de `euros`), con «≈» solo
+     donde ya lo había. Los céntimos se quedan donde ya estaban: `lib/textoBot.ts` (texto
+     compartido con el bot: `fraseResultado303`, `fraseResultado130`, `lineaRenta`, sin tocar), los
+     importes de impuestos (`FilaImpuesto`, `notaCierre4T`) y todo el bloque «Te quedó limpio»
+     (líneas, origen, total).
+2. **Página** (`app/(panel)/vistas/[id]/page.tsx`): sin el botón «Volver al bot» (el avión de la
+   cabecera del panel ya lleva al bot); la etiqueta de la pregunta con `self-start` (no ocupa toda
+   la columna); «Creada el… · cifras de hoy» al final, después de las pestañas.
+3. **Pestañas** (`components/vistas/Pestanas.tsx`, nuevo): cliente, `SegmentedControl
+   variant="tabs"`; recibe los paneles ya pintados en el servidor como `ReactNode`.
+4. **`Arriba.tsx`** (nuevo): agrupa las cifras de `arriba` en "rachas" — una cifra con `progreso`
+   cierra la racha justo después de ella (nunca es la de en medio de un grupo). 1 cifra → su
+   `Card`, `text-display`; 2 o más → `Grid`/`GridCell`, `text-metric`, el `Meter` pegado en su
+   celda. `Bloques.tsx` (pestañas) se simplifica: ya no hace falta la lógica de agrupar cifra +
+   progreso, porque nunca hay más de una cifra por pestaña.
+5. **Escenarios**: `BloqueEscenarios` pasa a cliente; el destacado (o el primero) bajo «El camino
+   más corto», el resto detrás de un botón «Ver N caminos más» / «Ver menos» (44 px en móvil).
+6. Tests de `lib/vistas.ts` adaptados a `arriba`/`pestanas`, más los nuevos del punto del objetivo
+   (la Y de la frase y la del escenario coinciden) y de las notas de `barrasMes`.
+
+**Ejecución.** Se implementó entero en la misma rama, sin desviarse del diseño anterior salvo en un
+matiz de la regla de agrupación de `Arriba.tsx`: estaba descrita en prosa («racha de cifras
+consecutivas… en cuanto una trae `progreso`, la racha se cierra justo después»), y se verificó a
+mano contra las tres vistas antes de escribir el código — previsión da una racha de 2 (Grid),
+objetivo da una racha de 1 (sola) y luego una de 2 (Grid), trimestre da una racha de 1 — porque es
+la única forma de que «Hoy te queda limpio» salga sola arriba y «Facturas»/«Harían falta» salgan
+juntas debajo, en vez de las tres cifras de objetivo en un único `Grid` de 3. `BloqueProgreso.tsx`
+se borró (su JSX pasó a vivir dentro de `BloqueCifra.tsx`, bajo el `progreso` de la cifra);
+`BloqueSupuestos.tsx` también, al no quedar ningún bloque `supuestos`.
+
+El cambio de texto de la página (quitar el botón, `self-start`, mover la fecha) no tiene lógica que
+probar con un test unitario (el proyecto no tiene pruebas de componentes de página), así que se
+verificó con `npm run build`, `npm run humo` y, además, a mano: contra el Postgres/PostgREST de
+pruebas, con un objetivo puesto (`ajustes.objetivo_neto_mensual = 3000`, que ni el seed de
+`scripts/integracion/` ni `scripts/humo.ts` dejan puesto por defecto, así que esa parte de
+`vistaObjetivo` — tres cifras, el `Meter`, los escenarios con el botón «Ver N caminos más» — no la
+ejercita `npm run humo` tal cual está hoy), se montó `next start` igual que hace `scripts/humo.ts`
+y se comprobó la página real: 200, con «El camino más corto», el botón «Ver N caminos más»/«Ver
+menos», «Harían falta» y `text-metric` en el HTML, y sin pestañas (no hay `SegmentedControl`).
+
+Validado: `npm test` (265/265, con los tests de `lib/vistas.ts` reescritos a `arriba`/`pestanas` y
+3 nuevos: la Y del objetivo, y las notas de `barrasMes` para el aviso de «Sin Volta…» y para la
+previsión de diciembre), `npx tsc --noEmit`, `npm run build`, `npm run humo` (22/22 rutas,
+incluidas las tres vistas) y las 73 conversaciones de `scripts/integracion/conversaciones.ts`,
+contra el Postgres + PostgREST de pruebas (no contra ningún Supabase real). Sin tocar
+`lib/calculo.ts`, `lib/trimestre.ts`, `lib/prevision.ts`, `lib/negocio.ts`, `lib/renta.ts`,
+`lib/textoBot.ts` ni `lib/fiscal.ts`.

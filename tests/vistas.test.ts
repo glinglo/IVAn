@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from "vitest";
 import type { Ajustes } from "../lib/db";
-import { euros } from "../lib/fiscal";
+import { eurosSinCentimos, round2 } from "../lib/fiscal";
 import type { FacturaLista, GastoLista, Libro } from "../lib/libro";
-import { bolsilloMes, escenarioObjetivo, type Bolsillo } from "../lib/negocio";
+import { bolsillo, bolsilloMes, escenarioObjetivo, facturacionParaObjetivo, mesesCerrados, type Bolsillo } from "../lib/negocio";
 import { prevision } from "../lib/prevision";
 import { rentaDelAnio } from "../lib/renta";
 import { trimestreCompleto } from "../lib/trimestre";
@@ -142,13 +142,14 @@ describe("vistaTrimestre", () => {
     expect(vista.titulo).toBe("Tu 3T de 2026");
     expect(vista.datos.facturado).toBe(8580);
     expect(vista.datos.pct_trimestre_anterior).toBe(-2);
-    expect(vista.frase).toContain(euros(8580));
+    expect(vista.frase).toContain(eurosSinCentimos(8580));
     expect(vista.frase).toContain("2T");
 
-    const cifra = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo === "Facturado");
+    const cifra = vista.arriba.find((b) => b.tipo === "cifra" && b.titulo === "Facturado");
     expect(cifra).toMatchObject({ tipo: "cifra", valor: 8580 });
 
-    const barras = vista.bloques.find((b) => b.tipo === "barrasMes");
+    const mesesTab = vista.pestanas.find((p) => p.id === "meses")!;
+    const barras = mesesTab.bloques.find((b) => b.tipo === "barrasMes");
     expect(barras?.tipo).toBe("barrasMes");
     if (barras?.tipo === "barrasMes") {
       expect(barras.meses.map((m) => m.mes)).toEqual(["2026-07", "2026-08", "2026-09"]);
@@ -160,11 +161,17 @@ describe("vistaTrimestre", () => {
           { cliente: "Volta Cultural SL", base: 1020 },
         ]),
       );
-    }
 
-    const avisos = vista.bloques.filter((b) => b.tipo === "aviso");
-    expect(avisos.some((a) => a.tipo === "aviso" && a.texto.includes("agosto") && a.texto.includes(euros(1520)))).toBe(true);
-    expect(avisos.some((a) => a.tipo === "aviso" && a.texto.includes("Volta") && a.texto.includes("14 %"))).toBe(true);
+      // El aviso de la caída de agosto (tono "atencion") va arriba; el de "Sin Volta…" (tono
+      // "info") se queda como nota bajo la barra de meses, no como bloque `aviso` suelto.
+      const avisoArriba = vista.arriba.find((b) => b.tipo === "aviso");
+      expect(avisoArriba).toMatchObject({ tipo: "aviso", tono: "atencion" });
+      if (avisoArriba?.tipo === "aviso") {
+        expect(avisoArriba.texto).toContain("agosto");
+        expect(avisoArriba.texto).toContain(eurosSinCentimos(1520));
+      }
+      expect(barras.notas?.some((n) => n.includes("Volta") && n.includes("14 %"))).toBe(true);
+    }
   });
 
   it("mismas cifras que el bot: el bloque impuestos usa los mismos importes que trimestreCompleto", () => {
@@ -173,7 +180,8 @@ describe("vistaTrimestre", () => {
     const vista = vistaTrimestre(ctx, 2026, 3);
     const tc = trimestreCompleto(libro, 2026, 3, HOY);
 
-    const impuestos = vista.bloques.find((b) => b.tipo === "impuestos");
+    const impuestosTab = vista.pestanas.find((p) => p.id === "impuestos")!;
+    const impuestos = impuestosTab.bloques.find((b) => b.tipo === "impuestos");
     expect(impuestos?.tipo).toBe("impuestos");
     if (impuestos?.tipo !== "impuestos") throw new Error("sin bloque impuestos");
     const fila303 = impuestos.filas.find((f) => f.modelo === "303")!;
@@ -189,7 +197,7 @@ describe("vistaTrimestre", () => {
     const ctx = ctxDe(libro);
     const vista = vistaTrimestre(ctx, 2026, 4);
 
-    const desglose = vista.bloques.find((b) => b.tipo === "desglose");
+    const desglose = vista.pestanas.find((p) => p.id === "limpio")!.bloques.find((b) => b.tipo === "desglose");
     expect(desglose?.tipo).toBe("desglose");
     if (desglose?.tipo === "desglose") {
       const facturadoLinea = desglose.lineas.find((l) => l.texto === "Facturado")!;
@@ -198,14 +206,14 @@ describe("vistaTrimestre", () => {
       expect(facturadoLinea.origen).toHaveLength(2);
     }
 
-    const barras = vista.bloques.find((b) => b.tipo === "barrasMes");
+    const barras = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
     if (barras?.tipo === "barrasMes") {
       const diciembre = barras.meses.find((m) => m.mes === "2026-12")!;
       expect(diciembre.abierto).toBe(true);
       expect(diciembre.porCliente).toEqual([]);
     }
 
-    const impuestos = vista.bloques.find((b) => b.tipo === "impuestos");
+    const impuestos = vista.pestanas.find((p) => p.id === "impuestos")!.bloques.find((b) => b.tipo === "impuestos");
     if (impuestos?.tipo === "impuestos") {
       // El 303 y el 130 llevan la previsión a fin de trimestre; el 349 es informativo y no se
       // previsiona (igual que en el texto del bot).
@@ -224,11 +232,11 @@ describe("vistaTrimestre", () => {
     const libro = libro2026();
     const vista = vistaTrimestre(ctxDe(libro), 2026, 1);
 
-    expect(vista.frase).toBe(`Facturaste ${euros(9060)}.`);
+    expect(vista.frase).toBe(`Facturaste ${eurosSinCentimos(9060)}.`);
     expect(vista.datos.pct_trimestre_anterior).toBeNull();
     expect(vista.datos.pct_mismo_trimestre_anio_anterior).toBeNull();
 
-    const cifra = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo === "Facturado");
+    const cifra = vista.arriba.find((b) => b.tipo === "cifra" && b.titulo === "Facturado");
     expect(cifra).toMatchObject({ tipo: "cifra", comparaciones: [] });
   });
 
@@ -252,7 +260,7 @@ describe("vistaTrimestre", () => {
     const ctx: CtxVista = { ...ctxDe(libro), anio: 2026, hoy: "2027-01-10" };
     const vista = vistaTrimestre(ctx, 2026, 4);
 
-    const impuestos = vista.bloques.find((b) => b.tipo === "impuestos");
+    const impuestos = vista.pestanas.find((p) => p.id === "impuestos")!.bloques.find((b) => b.tipo === "impuestos");
     expect(impuestos?.tipo).toBe("impuestos");
     if (impuestos?.tipo === "impuestos") {
       expect(impuestos.plazo).not.toContain("previsto");
@@ -272,18 +280,18 @@ describe("vistaPrevision", () => {
     expect(vista.datos.facturado_total).toBe(35580);
     expect(vista.datos.pct_anio_anterior).toBe(-23);
 
-    const cifraTotal = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo === "Previsión del año");
+    const cifraTotal = vista.arriba.find((b) => b.tipo === "cifra" && b.titulo === "Facturarás");
     expect(cifraTotal).toMatchObject({ valor: 35580, aprox: true });
-    expect((cifraTotal as { nota?: string }).nota).toContain(euros(3060));
+    expect((cifraTotal as { nota?: string }).nota).toContain(eurosSinCentimos(3060));
 
-    const supuestos = vista.bloques.find((b) => b.tipo === "supuestos");
-    expect(supuestos?.tipo).toBe("supuestos");
-    if (supuestos?.tipo === "supuestos") {
-      expect(supuestos.lineas.some((l) => l.includes("Zapflow") && l.includes(euros(3060)))).toBe(true);
+    const meses = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
+    expect(meses?.tipo).toBe("barrasMes");
+    if (meses?.tipo === "barrasMes") {
+      expect(meses.notas?.some((n) => n.includes("Zapflow") && n.includes(eurosSinCentimos(3060)))).toBe(true);
     }
 
     const renta = rentaDelAnio(libro, HOY);
-    const cifraRenta = vista.bloques.find((b) => b.tipo === "cifra" && b.titulo.startsWith("Renta"));
+    const cifraRenta = vista.pestanas.find((p) => p.id === "renta")!.bloques.find((b) => b.tipo === "cifra" && b.titulo.startsWith("Renta"));
     expect(cifraRenta).toMatchObject({ valor: renta.resultado });
   });
 
@@ -292,7 +300,7 @@ describe("vistaPrevision", () => {
     const ctx = ctxDe(libro);
     const vista = vistaPrevision(ctx, 2026);
 
-    const barras = vista.bloques.find((b) => b.tipo === "barrasMes");
+    const barras = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
     expect(barras?.tipo).toBe("barrasMes");
     if (barras?.tipo === "barrasMes") {
       const diciembre = barras.meses.find((m) => m.mes === "2026-12")!;
@@ -301,17 +309,38 @@ describe("vistaPrevision", () => {
     }
   });
 
-  it("para un año cerrado no añade meses estimados ni supuestos", () => {
+  it("para un año cerrado no añade meses estimados ni notas de previsión", () => {
     const libro2025 = libroDe(2025, [zapflow("1", "2025-05-16", 3000)]);
     const ctx: CtxVista = { anio: 2025, hoy: HOY, libro: libro2025, libroAnterior: null, historico: [] };
     const vista = vistaPrevision(ctx, 2025);
     expect(vista.titulo).toBe("Tu 2025");
-    expect(vista.bloques.some((b) => b.tipo === "supuestos")).toBe(false);
+    const barras = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
+    expect(barras?.tipo).toBe("barrasMes");
+    if (barras?.tipo === "barrasMes") expect(barras.notas).toBeUndefined();
   });
 
   it("los bloques pasan por JSON.stringify sin perder nada", () => {
     const vista = vistaPrevision(ctxDe(libro2026()), 2026);
     expect(JSON.parse(JSON.stringify(vista))).toEqual(vista);
+  });
+});
+
+describe("barrasMes.notas (avisos y supuestos, bajo la barra de meses)", () => {
+  it("el aviso «Sin Volta…» del 3T va a las notas de «Meses», no queda como aviso suelto en ningún sitio", () => {
+    const vista = vistaTrimestre(ctxDe(libro2026()), 2026, 3);
+    const todosLosAvisos = [...vista.arriba, ...vista.pestanas.flatMap((p) => p.bloques)].filter((b) => b.tipo === "aviso");
+    expect(todosLosAvisos.some((a) => a.tipo === "aviso" && a.texto.includes("Volta"))).toBe(false);
+
+    const meses = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
+    expect(meses?.tipo).toBe("barrasMes");
+    if (meses?.tipo === "barrasMes") expect(meses.notas?.some((n) => n.includes("Volta") && n.includes("14 %"))).toBe(true);
+  });
+
+  it("la previsión de diciembre (Zapflow) va a las notas de «Meses», ya no como bloque «supuestos»", () => {
+    const vista = vistaPrevision(ctxDe(libro2026()), 2026);
+    const meses = vista.pestanas.find((p) => p.id === "meses")!.bloques.find((b) => b.tipo === "barrasMes");
+    expect(meses?.tipo).toBe("barrasMes");
+    if (meses?.tipo === "barrasMes") expect(meses.notas?.some((n) => n.includes("Zapflow") && n.includes(eurosSinCentimos(3060)))).toBe(true);
   });
 });
 
@@ -344,19 +373,20 @@ describe("escenarioObjetivo", () => {
 });
 
 describe("vistaObjetivo", () => {
-  it("sin objetivo, solo trae el aviso de cómo ponerlo", () => {
+  it("sin objetivo, solo trae el aviso de cómo ponerlo, sin pestañas", () => {
     const libro = libro2026();
     const vista = vistaObjetivo(ctxDe(libro), 2026);
-    expect(vista.bloques).toHaveLength(1);
-    expect(vista.bloques[0]).toMatchObject({ tipo: "aviso" });
-    expect((vista.bloques[0] as { texto: string }).texto).toContain("/ajustes objetivo");
+    expect(vista.arriba).toHaveLength(1);
+    expect(vista.pestanas).toEqual([]);
+    expect(vista.arriba[0]).toMatchObject({ tipo: "aviso" });
+    expect((vista.arriba[0] as { texto: string }).texto).toContain("/ajustes objetivo");
   });
 
   it("el escenario del cliente nuevo siempre da llega: true (cuando hace falta)", () => {
     for (const objetivo of [3000, 50000]) {
       const libro = libroDe(2026, FACTURAS_2026, [], { ajustes: ajustes({ objetivo_neto_mensual: objetivo }) });
       const vista = vistaObjetivo(ctxDe(libro), 2026);
-      const escenarios = vista.bloques.find((b) => b.tipo === "escenarios");
+      const escenarios = vista.arriba.find((b) => b.tipo === "escenarios");
       expect(escenarios?.tipo).toBe("escenarios");
       if (escenarios?.tipo === "escenarios") {
         const destacado = escenarios.filas.find((f) => f.destacado);
@@ -369,12 +399,36 @@ describe("vistaObjetivo", () => {
     const libro = libroDe(2026, FACTURAS_2026, [], { ajustes: ajustes({ objetivo_neto_mensual: 10 }) });
     const vista = vistaObjetivo(ctxDe(libro), 2026);
     expect(vista.frase).toBe("Ya llegas a tu objetivo.");
-    const escenarios = vista.bloques.find((b) => b.tipo === "escenarios");
+    const escenarios = vista.arriba.find((b) => b.tipo === "escenarios");
     expect(escenarios?.tipo).toBe("escenarios");
     if (escenarios?.tipo === "escenarios") {
       expect(escenarios.filas.some((f) => f.texto.includes("cliente nuevo"))).toBe(false);
       expect(escenarios.filas.find((f) => f.destacado)).toBeUndefined();
     }
+  });
+
+  it("una sola cuenta: la Y de la frase es la misma que la del escenario «cliente nuevo» (y sigue dando llega: true)", () => {
+    const objetivo = 3000;
+    const libro = libroDe(2026, FACTURAS_2026, [], { ajustes: ajustes({ objetivo_neto_mensual: objetivo }) });
+    const ctx = ctxDe(libro);
+    const vista = vistaObjetivo(ctx, 2026);
+
+    // El mismo cálculo que hace vistaObjetivo, para comprobar que la frase y el escenario citan
+    // la misma Y (y no dos redondeos distintos, como antes).
+    const periodo = mesesCerrados(2026, null, HOY);
+    const b = bolsillo(libro, periodo);
+    const facturadoAlMes = round2(b.facturado / Math.max(1, b.meses.length));
+    const facturacionNecesaria = facturacionParaObjetivo(b, objetivo);
+    const incrementoEsperado = Math.ceil(Math.max(0, facturacionNecesaria - facturadoAlMes) / 50) * 50;
+
+    expect(vista.frase).toContain(`tendrías que facturar unos ${eurosSinCentimos(incrementoEsperado)} más al mes`);
+
+    const escenarios = vista.arriba.find((bl) => bl.tipo === "escenarios");
+    expect(escenarios?.tipo).toBe("escenarios");
+    if (escenarios?.tipo !== "escenarios") throw new Error("sin bloque escenarios");
+    const clienteNuevo = escenarios.filas.find((f) => f.destacado)!;
+    expect(clienteNuevo.texto).toBe(`Un cliente nuevo de ${eurosSinCentimos(incrementoEsperado)} al mes`);
+    expect(clienteNuevo.llega).toBe(true);
   });
 
   it("los bloques pasan por JSON.stringify sin perder nada", () => {
