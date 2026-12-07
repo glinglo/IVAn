@@ -6,9 +6,12 @@ export function BloqueEscenarios({ bloque }: { bloque: Extract<Bloque, { tipo: "
   return (
     <div className="flex flex-col gap-3">
       {bloque.filas.map((e) => (
-        <div key={e.texto} className={`flex flex-col gap-1 p-3 rounded-md ${e.destacado ? "bg-brand-100" : "bg-gray-100"}`}>
+        <div
+          key={e.texto}
+          className={`flex flex-col gap-1 p-3 rounded-control border border-separator ${e.destacado ? "border-l-2 border-l-accent" : ""}`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-body font-semibold">{e.texto}</span>
+            <span className="text-body font-medium">{e.texto}</span>
             {e.llega && <Badge type="success">Llega al objetivo</Badge>}
           </div>
           <span className="text-caption text-tertiary">

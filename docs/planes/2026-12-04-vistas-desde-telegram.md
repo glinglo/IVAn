@@ -290,3 +290,36 @@ sí se ha probado a mano, contra el Postgres + PostgREST de pruebas:**
 falta pararse a improvisar ninguna pieza.
 
 `npm test` (257/257), `npx tsc --noEmit` y `npm run build` en verde.
+
+### Vela 1.1 (07/12/2026)
+
+Antes del PR, se puso la rama al día con `wip/v0` (que ya traía Vela 1.1, planes
+[beta](2026-12-07-vela-1-0-beta.md), [1.0.0](2026-12-07-vela-1-0-0.md) y
+[1.1.0](2026-12-07-vela-1-1-0.md)): `git merge origin/wip/v0`, con un único conflicto esperado en
+`app/sin-acceso/page.tsx` (resuelto con el estilo de `wip/v0` más el mensaje de enlace caducado de
+este plan). `npm install` completó `resolved` e `integrity` de la entrada de Vela 1.1.0 del
+`package-lock.json` (en `wip/v0` se habían escrito a mano, sin el token de GitHub Packages; aquí sí
+estaba disponible).
+
+`app/(panel)/vistas/` y `components/vistas/` ya usaban casi todo tokens de Vela (los `BarChart`,
+`StackedBar`, `Meter`, `NoticeCard`, `ListGroup`/`ListItem` y `Sheet` de la librería no cambiaron de
+API entre 0.10 y 1.1, así que no hubo que tocarlos): solo quedaban `font-semibold` → `font-medium`
+y `rounded-md` → `rounded-control` en `BloqueDesglose` y `BloqueEscenarios`, y el destacado del
+escenario del «cliente nuevo» (antes `bg-brand-100`/`bg-gray-100`) pasó a panel normal con borde
+izquierdo de 2 px en acento, como las tarjetas destacadas de Ventas e Impuestos.
+
+Además, siguiendo la regla de «cifras clave en `Grid`/`GridCell`» (como el Inicio de la segunda
+pasada del plan de la beta), `components/vistas/Bloques.tsx` agrupa ahora las cifras consecutivas
+de una vista en un `Grid` con una `GridCell` por cifra (con su `progreso` pegado debajo si lo
+lleva, igual que «Te queda limpio» en Inicio); esto solo afecta a la vista «objetivo» («Hoy te
+queda limpio» + el `Meter`, «Facturas al mes» y «Harían falta», los tres en una rejilla de 3
+columnas). Las demás vistas no tienen cifras consecutivas, así que siguen viéndose igual, cada una
+en su `Card`. Es un cambio solo de pintado en `Bloques.tsx`: no toca `lib/vistas.ts` ni sus tests.
+
+Validado: `npm test` (257/257), `npx tsc --noEmit`, `npm run build`, `npm run humo` (22/22 rutas,
+incluidas las tres vistas) y las 72 conversaciones de `scripts/integracion/conversaciones.ts`,
+contra el Postgres + PostgREST de pruebas (no contra ningún Supabase real).
+
+Todo en 4 commits sobre `plan/vistas-desde-telegram`, sin push ni PR (a la espera del OK de Jose):
+el trabajo de las vistas, el merge con `wip/v0`, el `package-lock.json` y este estilo de Vela 1.1.
+Sin discrepancias plan↔código.

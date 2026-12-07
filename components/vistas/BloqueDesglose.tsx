@@ -17,7 +17,7 @@ export function BloqueDesglose({ bloque }: { bloque: Extract<Bloque, { tipo: "de
           <ListItem key={l.texto} title={l.texto} value={euros(l.valor)} chevron onClick={() => setAbierta(l)} />
         ))}
       </ListGroup>
-      <p className="text-body font-semibold">{bloque.total.texto}</p>
+      <p className="text-body font-medium">{bloque.total.texto}</p>
 
       <Sheet open={!!abierta} onClose={() => setAbierta(null)} title={abierta?.texto ?? ""} closeLabel="Cerrar" side="right" size="md">
         <div className="flex flex-col gap-1">
