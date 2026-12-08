@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
-    "@glinglo/vela-ds": "1.2.0",
+    "@glinglo/vela-ds": "1.2.1",
     "@supabase/supabase-js": "^2.119.0",
     "@vercel/functions": "^3.11.3",
     "exceljs": "^4.4.0",
